@@ -15,4 +15,11 @@ router.get("/", async (req, res) => {
   res.json(classrooms);
 });
 
+router.get("/:id", validateObjectId, async (req, res) => {
+  const classroom = await Classroom.findById(req.params.id);
+  if (!classroom) return notFound(res);
+  res.json(classroom);
+});
+
+
 module.exports = router;
