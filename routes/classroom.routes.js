@@ -27,4 +27,18 @@ router.post("/", verifyToken, async (req, res) => {
   res.status(201).json(classroom);
 });
 
+router.put("/:id", verifyToken, validateObjectId, async (req, res) => {
+  const classroom = await Classroom.findById(req.params.id);
+  if (!classroom) return notFound(res);
+
+  const { equipment, ...updates } = pickFields(req.body);
+  classroom.set(updates);
+  for (const [key, value] of Object.entries(equipment || {})) {
+    classroom.set(`equipment.${key}`, value);
+  }
+
+  const updatedClassroom = await classroom.save();
+  res.json(updatedClassroom);
+});
+
 module.exports = router;
