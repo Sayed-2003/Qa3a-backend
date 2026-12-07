@@ -41,4 +41,10 @@ router.put("/:id", verifyToken, validateObjectId, async (req, res) => {
   res.json(updatedClassroom);
 });
 
+router.delete("/:id", verifyToken, validateObjectId, async (req, res) => {
+  const deletedClassroom = await Classroom.findByIdAndDelete(req.params.id);
+  if (!deletedClassroom) return notFound(res);
+  res.json(deletedClassroom);
+});
+
 module.exports = router;
