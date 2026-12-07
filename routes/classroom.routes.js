@@ -21,5 +21,10 @@ router.get("/:id", validateObjectId, async (req, res) => {
   res.json(classroom);
 });
 
+router.post("/", verifyToken, async (req, res) => {
+  const data = pickFields(req.body);
+  const classroom = await Classroom.create(data);
+  res.status(201).json(classroom);
+});
 
 module.exports = router;
