@@ -6,12 +6,13 @@ const validateObjectId = require("../middleware/validateObjectId");
 const FIELDS = ["name", "building", "floor", "capacity", "equipment", "status", "image", "description"];
 
 const pickFields = (body = {}) =>
-  Object.fromEntries(FIELDS.filter((f) => body[f] !== undefined).map((f) => [f, body[f]]));
+  Object.fromEntries(FIELDS.filter((oneField) => body[oneField] !== undefined).map((oneField) => [oneField, body[oneField]]));
 
 const notFound = (res) => res.status(404).json({ message: "Classroom not found" });
 
 router.get("/", async (req, res) => {
-  res.json(await Classroom.find().sort({ building: 1, name: 1 }));
+  const classrooms = await Classroom.find().sort({ building: 1, name: 1 });
+  res.json(classrooms);
 });
 
 module.exports = router;
