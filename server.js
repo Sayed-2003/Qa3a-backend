@@ -5,9 +5,12 @@ const app = express() // creates a express application
 const dotenv = require("dotenv").config() //this allows me to use my .env values in this file
 const morgan = require('morgan')
 const cors = require('cors')
+const errorHandler = require('./middleware/errorHandler')
 
 // Routes Import
 const authRoutes = require('./routes/auth.routes')
+const classroomRoutes = require('./routes/classroom.routes')
+
 
 
 
@@ -24,6 +27,12 @@ app.use(morgan('dev'))
 
 // Routes
 app.use('/auth',authRoutes)
+app.use('/classrooms', classroomRoutes)
+
+
+
+// Error handler (must be after the routes)
+app.use(errorHandler)
 
 
 // connect to database and listen on Port 3000
