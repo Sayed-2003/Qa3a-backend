@@ -12,6 +12,7 @@ const { standardLimiter } = require('./middleware/rateLimiters')
 const authRoutes = require('./routes/auth.routes')
 const classroomRoutes = require('./routes/classroom.routes')
 const usersRoutes = require('./routes/users.routes')
+const attendanceRoutes = require('./routes/attendance.routes')
 
 
 
@@ -32,6 +33,7 @@ app.use(standardLimiter)
 app.use('/auth',authRoutes)
 app.use('/classrooms', classroomRoutes)
 app.use('/users', usersRoutes)
+app.use('/attendance', attendanceRoutes)
 
 
 
