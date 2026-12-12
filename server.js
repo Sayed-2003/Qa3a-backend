@@ -6,10 +6,12 @@ const dotenv = require("dotenv").config() //this allows me to use my .env values
 const morgan = require('morgan')
 const cors = require('cors')
 const errorHandler = require('./middleware/errorHandler')
+const { standardLimiter } = require('./middleware/rateLimiters')
 
 // Routes Import
 const authRoutes = require('./routes/auth.routes')
 const classroomRoutes = require('./routes/classroom.routes')
+const usersRoutes = require('./routes/users.routes')
 
 
 
@@ -22,12 +24,14 @@ app.use(
 );
 app.use(express.json())
 app.use(morgan('dev'))
+app.use(standardLimiter)
 
 
 
 // Routes
 app.use('/auth',authRoutes)
 app.use('/classrooms', classroomRoutes)
+app.use('/users', usersRoutes)
 
 
 
