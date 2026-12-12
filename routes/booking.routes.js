@@ -1,0 +1,209 @@
+const router = require("express").Router();
+const Booking = require("../models/Booking");
+const Classroom = require("../models/Classroom");
+const verifyToken = require("../middleware/verifyToken");
+const validateObjectId = require("../middleware/validateObjectId");
+const isAdmin = require("../middleware/isAdmin");
+
+const FIELDS = ["classroom", "date", "startTime", "endTime", "purpose", "attendees"];
+const VALID_STATUSES = ["pending", "approved", "rejected", "cancelled"];
+
+const pickFields = (body = {}) =>
+    Object.fromEntries(FIELDS.filter((oneField) => body[oneField] !== undefined).map((oneField) => [oneField, body[oneField]]));
+
+const notFound = (res) => res.status(404).json({ message: "Booking not found" });
+const badRequest = (res, message) => res.status(400).json({ message });
+const fail = (next, err, publicMessage) => next(Object.assign(err, { publicMessage }));
+
+const getDayRange = (dateInput) => {
+    const start = new Date(dateInput);
+    start.setUTCHours(0, 0, 0, 0);
+    const end = new Date(dateInput);
+    end.setUTCHours(23, 59, 59, 999);
+    return { start, end };
+};
+
+// POST /bookings
+router.post("/", verifyToken, async (req, res, next) => {
+    try {
+        const data = pickFields(req.body);
+        const { classroom, date, startTime, endTime, attendees } = data;
+
+        if (!classroom || !date || !startTime || !endTime || !data.purpose || attendees === undefined) {
+            return badRequest(res, "classroom, date, startTime, endTime, purpose, and attendees are required");
+        }
+
+        if (startTime >= endTime) {
+            return badRequest(res, "endTime must be after startTime");
+        }
+
+        const room = await Classroom.findById(classroom);
+        if (!room) return res.status(404).json({ message: "Classroom not found" });
+
+        if (room.status === "maintenance") {
+            return badRequest(res, "Classroom is currently under maintenance");
+        }
+
+        const count = Number(attendees);
+        if (!Number.isInteger(count) || count < 1) {
+            return badRequest(res, "attendees must be a positive whole number");
+        }
+        if (count > room.capacity) {
+            return badRequest(res, `Attendees (${count}) exceed classroom capacity (${room.capacity})`);
+        }
+
+        const { start, end } = getDayRange(date);
+        if (Number.isNaN(start.getTime())) {
+            return badRequest(res, "Invalid booking date");
+        }
+
+        const conflict = await Booking.findOne({
+            classroom,
+            date: { $gte: start, $lte: end },
+            status: { $in: ["pending", "approved"] },
+            startTime: { $lt: endTime },
+            endTime: { $gt: startTime },
+        });
+
+        if (conflict) {
+            return res.status(409).json({
+                message: "Time slot conflicts with an existing booking",
+                conflict,
+            });
+        }
+
+        const booking = await Booking.create({
+            ...data,
+            attendees: count,
+            user: req.user._id,
+        });
+
+        return res.status(201).json(booking);
+    } catch (err) {
+        return fail(next, err, "Failed to create booking");
+    }
+});
+
+// GET /bookings/me (upcoming & past)
+router.get("/me", verifyToken, async (req, res, next) => {
+    try {
+        const bookings = await Booking.find({ user: req.user._id })
+            .populate("classroom")
+            .populate("approvedBy", "name email")
+            .sort({ date: 1, startTime: 1 });
+
+        const now = new Date();
+        const upcoming = [];
+        const past = [];
+
+        for (const booking of bookings) {
+            const bookingEnd = new Date(booking.date);
+            const [hours, minutes] = booking.endTime.split(":").map(Number);
+            bookingEnd.setHours(hours || 0, minutes || 0, 0, 0);
+
+            if (bookingEnd >= now) {
+                upcoming.push(booking);
+            } else {
+                past.push(booking);
+            }
+        }
+
+        if (req.query.type === "upcoming") return res.status(200).json(upcoming);
+        if (req.query.type === "past") return res.status(200).json(past);
+
+        return res.status(200).json({ upcoming, past });
+    } catch (err) {
+        return fail(next, err, "Failed to fetch your bookings");
+    }
+});
+
+// GET /bookings (admin, filter by status)
+router.get("/", verifyToken, isAdmin, async (req, res, next) => {
+    try {
+        const { status } = req.query;
+        const filter = {};
+
+        if (status) {
+            if (!VALID_STATUSES.includes(status)) {
+                return badRequest(res, "Invalid booking status filter");
+            }
+            filter.status = status;
+        }
+
+        const bookings = await Booking.find(filter)
+            .populate("user", "name email")
+            .populate("classroom")
+            .populate("approvedBy", "name email")
+            .sort({ date: -1, startTime: 1 });
+
+        return res.status(200).json(bookings);
+    } catch (err) {
+        return fail(next, err, "Failed to fetch bookings");
+    }
+});
+
+// PUT /bookings/:id/approve (admin)
+router.put("/:id/approve", verifyToken, isAdmin, validateObjectId, async (req, res, next) => {
+    try {
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) return notFound(res);
+
+        if (booking.status !== "pending") {
+            return badRequest(res, `Cannot approve a ${booking.status} booking`);
+        }
+
+        booking.status = "approved";
+        booking.approvedBy = req.user._id;
+        if (req.body?.adminNote !== undefined) booking.adminNote = req.body.adminNote;
+
+        const updatedBooking = await booking.save();
+        return res.status(200).json(updatedBooking);
+    } catch (err) {
+        return fail(next, err, "Failed to approve the booking");
+    }
+});
+
+// PUT /bookings/:id/reject (admin)
+router.put("/:id/reject", verifyToken, isAdmin, validateObjectId, async (req, res, next) => {
+    try {
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) return notFound(res);
+
+        if (booking.status !== "pending") {
+            return badRequest(res, `Cannot reject a ${booking.status} booking`);
+        }
+
+        booking.status = "rejected";
+        booking.approvedBy = req.user._id;
+        if (req.body?.adminNote !== undefined) booking.adminNote = req.body.adminNote;
+
+        const updatedBooking = await booking.save();
+        return res.status(200).json(updatedBooking);
+    } catch (err) {
+        return fail(next, err, "Failed to reject the booking");
+    }
+});
+
+// PUT /bookings/:id/cancel (owner)
+router.put("/:id/cancel", verifyToken, validateObjectId, async (req, res, next) => {
+    try {
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) return notFound(res);
+
+        if (booking.user.toString() !== req.user._id.toString()) {
+            return res.status(403).json({ message: "Not authorized to cancel this booking" });
+        }
+
+        if (["rejected", "cancelled"].includes(booking.status)) {
+            return badRequest(res, `Booking is already ${booking.status}`);
+        }
+
+        booking.status = "cancelled";
+        const updatedBooking = await booking.save();
+        return res.status(200).json(updatedBooking);
+    } catch (err) {
+        return fail(next, err, "Failed to cancel the booking");
+    }
+});
+
+module.exports = router;
