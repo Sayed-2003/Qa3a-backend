@@ -4,6 +4,7 @@ const Classroom = require("../models/Classroom");
 const verifyToken = require("../middleware/verifyToken");
 const validateObjectId = require("../middleware/validateObjectId");
 const isAdmin = require("../middleware/isAdmin");
+const { OPERATING_HOURS, parseTime } = require("../utils/bookingTime");
 
 const FIELDS = ["classroom", "date", "startTime", "endTime", "purpose", "attendees"];
 const VALID_STATUSES = ["pending", "approved", "rejected", "cancelled"];
@@ -33,8 +34,16 @@ router.post("/", verifyToken, async (req, res, next) => {
             return badRequest(res, "classroom, date, startTime, endTime, purpose, and attendees are required");
         }
 
-        if (startTime >= endTime) {
+        const startMinutes = parseTime(startTime);
+        const endMinutes = parseTime(endTime);
+        if (startMinutes === null || endMinutes === null) {
+            return badRequest(res, "startTime and endTime must use HH:mm (24-hour) format");
+        }
+        if (startMinutes >= endMinutes) {
             return badRequest(res, "endTime must be after startTime");
+        }
+        if (startMinutes < OPERATING_HOURS.start || endMinutes > OPERATING_HOURS.end) {
+            return badRequest(res, "Bookings must be within 08:00-22:00 UTC");
         }
 
         const room = await Classroom.findById(classroom);
