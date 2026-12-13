@@ -42,14 +42,17 @@ Availability returns booked slots and contiguous free gaps in the 08:00-22:00 UT
 
 ## Attendance
 
-One record = one user in one classroom on one day (a user can't have two records for the same classroom and day).
+Attendance records are tied to an approved booking. One booking can have one attendance record.
 Status: `present`, `late`, `absent`. Method: `qr` (the user checked himself in) or `manual` (marked by instructor/admin).
 
 | Method | Route | Who |
 |---|---|---|
-| POST | /attendance/check-in | student, instructor. body { classroom, notes? }. Checks you in for today, 409 if already checked in |
+| POST | /attendance/check-in | booking owner (student/instructor). body { booking, notes? }. Checks you in on the booking date |
 | GET | /attendance/me | logged in, my attendance history |
-| POST | /attendance | instructor, admin. body { user, classroom, date?, status?, notes? } |
-| GET | /attendance?classroom=&date=&user=&status= | instructor, admin |
+| GET | /attendance/booking/:id | booking owner, instructor, admin |
+| POST | /attendance | instructor, admin. body { booking, status?, notes? } |
+| GET | /attendance?booking=&student=&classroom=&date=&user=&status= | instructor, admin |
 | PUT | /attendance/:id | instructor, admin. body { status?, notes? } |
 | DELETE | /attendance/:id | admin |
+
+For existing databases, run `npm run migrate:attendance` once to replace the old per-classroom/day unique index. Existing records remain readable in `/attendance/me`, but only new records can be associated with bookings.
