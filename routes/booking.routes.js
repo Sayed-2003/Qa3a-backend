@@ -98,7 +98,7 @@ router.get("/me", verifyToken, async (req, res, next) => {
     try {
         const bookings = await Booking.find({ user: req.user._id })
             .populate("classroom")
-            .populate("approvedBy", "name email")
+            .populate("approvedBy", "username email")
             .sort({ date: 1, startTime: 1 });
 
         const now = new Date();
@@ -140,9 +140,9 @@ router.get("/", verifyToken, isAdmin, async (req, res, next) => {
         }
 
         const bookings = await Booking.find(filter)
-            .populate("user", "name email")
+            .populate("user", "username email")
             .populate("classroom")
-            .populate("approvedBy", "name email")
+            .populate("approvedBy", "username email")
             .sort({ date: -1, startTime: 1 });
 
         return res.status(200).json(bookings);
