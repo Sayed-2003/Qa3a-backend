@@ -13,6 +13,7 @@ const authRoutes = require('./routes/auth.routes')
 const classroomRoutes = require('./routes/classroom.routes')
 const usersRoutes = require('./routes/users.routes')
 const attendanceRoutes = require('./routes/attendance.routes')
+const bookingRoutes = require('./routes/booking.routes')
 
 
 
@@ -34,6 +35,7 @@ app.use('/auth',authRoutes)
 app.use('/classrooms', classroomRoutes)
 app.use('/users', usersRoutes)
 app.use('/attendance', attendanceRoutes)
+app.use('/bookings', bookingRoutes)
 
 
 
