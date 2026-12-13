@@ -26,6 +26,20 @@ Protect any future route like this:
 
 Note: the role is saved inside the token, so after an admin changes someone's role, that user must sign in again to get the new role.
 
+## Classrooms and bookings
+
+| Method | Route | Who |
+|---|---|---|
+| GET | /classrooms/:id/availability?date=YYYY-MM-DD | anyone |
+| POST | /bookings | logged in |
+| GET | /bookings/me | logged in |
+| GET | /bookings?status=pending | admin |
+| PUT | /bookings/:id/approve | admin |
+| PUT | /bookings/:id/reject | admin |
+| PUT | /bookings/:id/cancel | booking owner |
+
+Availability returns booked slots and contiguous free gaps in the 08:00-22:00 UTC operating window. Pending and approved bookings occupy time; classrooms under maintenance have no free slots. Booking times use `HH:mm` and must fit within that window.
+
 ## Attendance
 
 One record = one user in one classroom on one day (a user can't have two records for the same classroom and day).
