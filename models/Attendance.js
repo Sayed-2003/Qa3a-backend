@@ -1,19 +1,26 @@
 const mongoose = require("mongoose");
 
-// One record = one user was (or was not) in one classroom on one day
 const attendanceSchema = new mongoose.Schema(
   {
-    classroom: {
+    booking: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Classroom",
+      ref: "Booking",
       required: true,
     },
-    user: {
+    student: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
     },
-    // we always save the start of the day (00:00 UTC) so one day = one value
+    // Kept optional so existing attendance records remain readable.
+    classroom: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Classroom",
+    },
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
     date: {
       type: Date,
       required: true,
@@ -26,7 +33,6 @@ const attendanceSchema = new mongoose.Schema(
     checkInTime: {
       type: Date,
     },
-    // qr = the user checked himself in , manual = instructor/admin marked him
     method: {
       type: String,
       enum: ["qr", "manual"],
@@ -45,8 +51,13 @@ const attendanceSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// a user can't have two records for the same classroom on the same day
-attendanceSchema.index({ user: 1, classroom: 1, date: 1 }, { unique: true });
+attendanceSchema.index(
+  { booking: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { booking: { $type: "objectId" } },
+  },
+);
 
 const Attendance = mongoose.model("Attendance", attendanceSchema);
 
