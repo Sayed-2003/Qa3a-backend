@@ -1,5 +1,3 @@
-// Run this one time to create the first admin account:  npm run seed:admin
-// (nobody can sign up as admin from the website)
 const dotenv = require("dotenv").config()
 const mongoose = require("mongoose")
 const bcrypt = require("bcrypt")

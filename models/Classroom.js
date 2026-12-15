@@ -1,4 +1,5 @@
 const mongoose = require('mongoose')
+const crypto = require('crypto')
 
 const equipmentSchema = new mongoose.Schema(
   {
@@ -49,8 +50,19 @@ const classroomSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    checkInCode: {
+      type: String,
+      select: false,
+      default: () => crypto.randomBytes(16).toString('hex'),
+    },
   },
   { timestamps: true }
 )
+
+classroomSchema.set('toJSON', {
+  transform: (document, returnedObject) => {
+    delete returnedObject.checkInCode
+  },
+})
 
 module.exports = mongoose.model('Classroom', classroomSchema)

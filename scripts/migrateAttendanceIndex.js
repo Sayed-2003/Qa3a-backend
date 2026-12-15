@@ -19,10 +19,20 @@ async function migrateAttendanceIndex() {
     await collection.dropIndex(legacyIndex.name);
   }
 
+  const bookingOnlyIndex = indexes.find((index) =>
+    index.unique &&
+    index.key.booking === 1 &&
+    Object.keys(index.key).length === 1
+  )
+
+  if (bookingOnlyIndex) {
+    await collection.dropIndex(bookingOnlyIndex.name)
+  }
+
   await collection.createIndex(
-    { booking: 1 },
+    { booking: 1, student: 1 },
     {
-      name: "booking_1",
+      name: "booking_1_student_1",
       unique: true,
       partialFilterExpression: { booking: { $type: "objectId" } },
     },
