@@ -1,4 +1,4 @@
-const mongoose = require("mongoose");
+const mongoose = require("mongoose")
 
 const attendanceSchema = new mongoose.Schema(
   {
@@ -12,7 +12,6 @@ const attendanceSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
-    // Kept optional so existing attendance records remain readable.
     classroom: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Classroom",
@@ -49,16 +48,16 @@ const attendanceSchema = new mongoose.Schema(
     },
   },
   { timestamps: true },
-);
+)
 
 attendanceSchema.index(
-  { booking: 1 },
+  { booking: 1, student: 1 },
   {
     unique: true,
     partialFilterExpression: { booking: { $type: "objectId" } },
   },
-);
+)
 
-const Attendance = mongoose.model("Attendance", attendanceSchema);
+const Attendance = mongoose.model("Attendance", attendanceSchema)
 
-module.exports = Attendance;
+module.exports = Attendance

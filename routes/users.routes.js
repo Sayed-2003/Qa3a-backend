@@ -1,14 +1,12 @@
-const router = require("express").Router();
+const router = require("express").Router()
 const verifyToken = require('../middleware/verifyToken')
 const authorizeRoles = require('../middleware/authorizeRoles')
 const validateObjectId = require('../middleware/validateObjectId')
 const User = require('../models/User')
 
-// All routes here are for the admin only
 router.use(verifyToken, authorizeRoles('admin'))
 
 
-// get all users
 router.get('/', async (req, res) => {
     try{
         const allUsers = await User.find().sort({ createdAt: -1 })
@@ -20,7 +18,6 @@ router.get('/', async (req, res) => {
 })
 
 
-// change the role of a user (student / instructor / admin)
 router.put('/:id/role', validateObjectId, async (req, res) => {
     try{
         const { role } = req.body
@@ -30,7 +27,6 @@ router.put('/:id/role', validateObjectId, async (req, res) => {
             return res.status(400).json({ message: "Role must be student, instructor or admin" })
         }
 
-        // admin should not remove his own admin role by mistake
         if (req.params.id === req.user._id) {
             return res.status(400).json({ message: "You can't change your own role" })
         }
@@ -47,7 +43,6 @@ router.put('/:id/role', validateObjectId, async (req, res) => {
 })
 
 
-// enable or disable a user account
 router.put('/:id/status', validateObjectId, async (req, res) => {
     try{
         const { isActive } = req.body
@@ -71,4 +66,4 @@ router.put('/:id/status', validateObjectId, async (req, res) => {
     }
 })
 
-module.exports = router;
+module.exports = router
