@@ -7,6 +7,9 @@ const morgan = require('morgan')
 const cors = require('cors')
 const errorHandler = require('./middleware/errorHandler')
 const { standardLimiter } = require('./middleware/rateLimiters')
+const http = require('http')
+const { Server } = require('socket.io')
+const { setupVideoCall } = require('./socket/videoCall')
 
 // Routes Import
 const authRoutes = require('./routes/auth.routes')
@@ -14,6 +17,7 @@ const classroomRoutes = require('./routes/classroom.routes')
 const usersRoutes = require('./routes/users.routes')
 const attendanceRoutes = require('./routes/attendance.routes')
 const bookingRoutes = require('./routes/booking.routes')
+const callsRoutes = require('./routes/calls.routes')
 
 
 
@@ -36,6 +40,7 @@ app.use('/classrooms', classroomRoutes)
 app.use('/users', usersRoutes)
 app.use('/attendance', attendanceRoutes)
 app.use('/bookings', bookingRoutes)
+app.use('/calls', callsRoutes)
 
 
 
@@ -43,12 +48,19 @@ app.use('/bookings', bookingRoutes)
 app.use(errorHandler)
 
 
+const server = http.createServer(app)
+const io = new Server(server, {
+    cors: { origin: process.env.CLIENT_URL || 'http://localhost:5173' },
+})
+setupVideoCall(io)
+
+
 // connect to database and listen on Port 3000
 async function startServer() {
     const PORT = process.env.PORT || 3000;
     await connectToDB();
 
-    app.listen(PORT, () => {
+    server.listen(PORT, () => {
         console.log(`App is running on port ${PORT}`);
     });
 }
