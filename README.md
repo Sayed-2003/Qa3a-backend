@@ -56,3 +56,28 @@ Status: `present`, `late`, `absent`. Method: `qr` (the user checked himself in) 
 | DELETE | /attendance/:id | admin |
 
 For existing databases, run `npm run migrate:attendance` once to replace the old per-classroom/day unique index. Existing records remain readable in `/attendance/me`, but only new records can be associated with bookings.
+
+## Video calls
+
+An instructor starts a video call and students join it. Built with WebRTC (the video goes straight from browser to browser) and Socket.IO (the server only passes the offer, answer and ICE candidate messages between browsers), based on [this tutorial](https://dev.to/emilshiju/building-a-real-time-video-chat-app-with-webrtc-socketio-nodejs-and-react--2e42). The tutorial is 1 to 1, so every person keeps one connection with every other person in the room (a mesh). This works well up to about 6 to 8 people.
+
+Run `npm install` in the backend and the frontend after pulling (adds `socket.io` and `socket.io-client`).
+
+| Method | Route | Who |
+|---|---|---|
+| GET | /calls | logged in, list of live calls |
+| POST | /calls | instructor. body { title?, classroom? } returns { roomId, ... } |
+
+Socket.IO (`socket/videoCall.js`). The client sends its JWT in `auth.token` and the server checks it before connecting.
+
+| Event | Direction | What |
+|---|---|---|
+| join-room | client to server | { roomId }, the reply has the people already inside |
+| calling | both ways | { type: offer / answer / candidate, to, sdp, candidate }, sent to one person only |
+| leave-room | client to server | leave the call |
+| user-left | server to client | remove that person's video |
+| call-ended | server to client | the instructor ended the call |
+
+Test on one computer: sign in as an instructor in a normal Chrome window, open Video Calls and press Start Call. Sign in as a student in an Incognito window and press Join. Allow the camera in both. The browser only allows the camera on `localhost` or `https`.
+
+Limits: calls are kept in memory, so restarting the server or refreshing the instructor's page ends the call. A student can't join before the instructor. Only STUN servers are used, so some strict networks would also need a TURN server.
