@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken")
 const crypto = require("crypto")
+const { setupVideoChat } = require("./videoChat")
 
 const rooms = {}
 
@@ -19,7 +20,7 @@ function getActiveRooms() {
 }
 
 function createRoom(title, classroomName, user) {
-  const roomId = crypto.randomUUID().slice(0, 8)
+  const roomId = crypto.randomUUID()
   rooms[roomId] = {
     roomId,
     title: title?.trim() || `${user.username}'s class`,
@@ -44,6 +45,7 @@ function setupVideoCall(io) {
   })
 
   io.on("connection", (socket) => {
+    setupVideoChat(io, socket, rooms)
     function leaveRoom() {
       const roomId = socket.roomId
       const foundRoom = rooms[roomId]
