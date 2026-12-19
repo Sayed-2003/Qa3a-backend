@@ -1,11 +1,17 @@
 const jwt = require('jsonwebtoken')
+const User = require('../models/User')
 
-function verifyToken(req, res, next) {
+async function verifyToken(req, res, next) {
   try {
     const token = req.headers.authorization.split(' ')[1]
     const decoded = jwt.verify(token, process.env.JWT_SECRET)
 
-    req.user =  decoded
+    const foundUser = await User.findById(decoded._id).select('username role isActive')
+    if (!foundUser || !foundUser.isActive) {
+      return res.status(401).json({ message: 'Your account is disabled or no longer exists.' })
+    }
+
+    req.user = { ...decoded, username: foundUser.username, role: foundUser.role }
 
     next()
   } catch (err) {
