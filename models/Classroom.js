@@ -55,6 +55,10 @@ const classroomSchema = new mongoose.Schema(
       select: false,
       default: () => crypto.randomBytes(16).toString('hex'),
     },
+    bookingVersion: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true }
 )
@@ -62,6 +66,7 @@ const classroomSchema = new mongoose.Schema(
 classroomSchema.set('toJSON', {
   transform: (document, returnedObject) => {
     delete returnedObject.checkInCode
+    delete returnedObject.bookingVersion
   },
 })
 

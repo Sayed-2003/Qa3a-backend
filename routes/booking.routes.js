@@ -5,6 +5,7 @@ const verifyToken = require("../middleware/verifyToken");
 const validateObjectId = require("../middleware/validateObjectId");
 const isAdmin = require("../middleware/isAdmin");
 const { OPERATING_HOURS, parseTime } = require("../utils/bookingTime");
+const { createBookingsSafely } = require("../utils/safeBooking")
 
 const FIELDS = ["classroom", "date", "startTime", "endTime", "purpose", "attendees"];
 const VALID_STATUSES = ["pending", "approved", "rejected", "cancelled"];
@@ -67,7 +68,7 @@ router.post("/", verifyToken, async (req, res, next) => {
             return badRequest(res, `Attendees (${count}) exceed classroom capacity (${room.capacity})`);
         }
 
-        const { start, end } = getDayRange(date);
+        const { start } = getDayRange(date)
         if (Number.isNaN(start.getTime())) {
             return badRequest(res, "Invalid booking date");
         }
@@ -75,29 +76,24 @@ router.post("/", verifyToken, async (req, res, next) => {
             return badRequest(res, "You can only book a time in the future")
         }
 
-        const conflict = await Booking.findOne({
-            classroom,
-            date: { $gte: start, $lte: end },
-            status: { $in: ["pending", "approved"] },
-            startTime: { $lt: endTime },
-            endTime: { $gt: startTime },
-        });
-
-        if (conflict) {
-            return res.status(409).json({
-                message: "Time slot conflicts with an existing booking",
-                conflict,
-            });
-        }
-
-        const booking = await Booking.create({
+        const result = await createBookingsSafely(classroom, [{
             ...data,
             date: start,
             attendees: count,
             user: req.user._id,
-        });
+        }])
 
-        return res.status(201).json(booking);
+        if (result.conflict) {
+            return res.status(409).json({
+                message: "Time slot conflicts with an existing booking",
+                conflict: result.conflict,
+            })
+        }
+        if (result.busy) {
+            return res.status(409).json({ message: "This classroom is being booked right now. Please try again" })
+        }
+
+        return res.status(201).json(result.createdBookings[0])
     } catch (err) {
         return fail(next, err, "Failed to create booking");
     }
