@@ -398,7 +398,7 @@ router.get("/session/:id", authorizeRoles("instructor", "admin"), validateObject
     }
 
     const sessionAttendance = await populateAttendance(
-      Attendance.find({ booking: foundBooking._id }).sort({ checkInTime: 1 }),
+      Attendance.find({ booking: foundBooking._id, student: { $ne: foundBooking.user._id } }).sort({ checkInTime: 1 }),
     )
 
     const counts = { present: 0, late: 0, absent: 0 }
