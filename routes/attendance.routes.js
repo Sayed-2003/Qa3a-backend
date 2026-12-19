@@ -130,7 +130,7 @@ router.get("/booking/:id", validateObjectId, async (req, res) => {
 
 router.post("/", authorizeRoles("instructor", "admin"), async (req, res) => {
   try {
-    const { booking: bookingId, status, notes } = req.body
+    const { booking: bookingId, status, notes, student } = req.body
 
     if (!mongoose.Types.ObjectId.isValid(bookingId)) {
       return res.status(400).json({ message: "A valid booking id is required" })
@@ -147,9 +147,24 @@ router.post("/", authorizeRoles("instructor", "admin"), async (req, res) => {
       return res.status(400).json({ message: "Attendance can only be marked for approved bookings" })
     }
 
-    const userExists = await User.findById(booking.user)
-    if (!userExists) {
-      return res.status(404).json({ message: "User not found" })
+    if (req.user.role !== "admin" && booking.user.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "You can only mark attendance for your own class" })
+    }
+
+    let foundPerson = null
+    if (student) {
+      const studentFilter = mongoose.Types.ObjectId.isValid(student)
+        ? { _id: student }
+        : { username: String(student).toLowerCase().trim() }
+      foundPerson = await User.findOne(studentFilter)
+      if (!foundPerson || foundPerson.role !== "student") {
+        return res.status(404).json({ message: "Student not found" })
+      }
+    } else {
+      foundPerson = await User.findById(booking.user)
+      if (!foundPerson) {
+        return res.status(404).json({ message: "User not found" })
+      }
     }
     const room = await Classroom.findById(booking.classroom)
     if (!room) {
@@ -158,9 +173,9 @@ router.post("/", authorizeRoles("instructor", "admin"), async (req, res) => {
 
     const attendance = await Attendance.create({
       booking: booking._id,
-      student: booking.user,
+      student: foundPerson._id,
       classroom: booking.classroom,
-      user: booking.user,
+      user: foundPerson._id,
       date: startOfDay(booking.date),
       status: status || "present",
       checkInTime: status === "absent" ? undefined : new Date(),
