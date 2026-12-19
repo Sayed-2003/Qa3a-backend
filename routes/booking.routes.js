@@ -168,6 +168,9 @@ router.put("/:id/approve", verifyToken, isAdmin, validateObjectId, async (req, r
         if (booking.status !== "pending") {
             return badRequest(res, `Cannot approve a ${booking.status} booking`);
         }
+        if (bookingMoment(booking, booking.endTime) <= new Date()) {
+            return badRequest(res, "This booking has already ended, reject it instead")
+        }
 
         booking.status = "approved";
         booking.approvedBy = req.user._id;
@@ -213,6 +216,9 @@ router.put("/:id/cancel", verifyToken, validateObjectId, async (req, res, next) 
 
         if (["rejected", "cancelled"].includes(booking.status)) {
             return badRequest(res, `Booking is already ${booking.status}`);
+        }
+        if (bookingMoment(booking, booking.endTime) <= new Date()) {
+            return badRequest(res, "This booking has already ended")
         }
 
         booking.status = "cancelled";
