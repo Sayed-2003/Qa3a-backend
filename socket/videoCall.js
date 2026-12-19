@@ -1,0 +1,112 @@
+const jwt = require("jsonwebtoken")
+const crypto = require("crypto")
+
+const rooms = {}
+
+function roomInfo(room) {
+  return {
+    roomId: room.roomId,
+    title: room.title,
+    classroomName: room.classroomName,
+    instructorName: room.instructorName,
+    createdAt: room.createdAt,
+    participantsCount: Object.keys(room.participants).length,
+  }
+}
+
+function getActiveRooms() {
+  return Object.values(rooms).map(roomInfo)
+}
+
+function createRoom(title, classroomName, user) {
+  const roomId = crypto.randomUUID().slice(0, 8)
+  rooms[roomId] = {
+    roomId,
+    title: title?.trim() || `${user.username}'s class`,
+    classroomName,
+    instructorId: user._id,
+    instructorName: user.username,
+    createdAt: new Date(),
+    participants: {},
+  }
+  return roomInfo(rooms[roomId])
+}
+
+function setupVideoCall(io) {
+  io.use((socket, next) => {
+    try {
+      const decoded = jwt.verify(socket.handshake.auth.token, process.env.JWT_SECRET)
+      socket.user = decoded
+      next()
+    } catch (err) {
+      next(new Error("Invalid token."))
+    }
+  })
+
+  io.on("connection", (socket) => {
+    function leaveRoom() {
+      const roomId = socket.roomId
+      const foundRoom = rooms[roomId]
+      if (!foundRoom) return
+
+      delete foundRoom.participants[socket.id]
+      socket.leave(roomId)
+      socket.roomId = null
+
+      if (foundRoom.instructorId === socket.user._id) {
+        socket.to(roomId).emit("call-ended")
+        io.in(roomId).socketsLeave(roomId)
+        delete rooms[roomId]
+      } else {
+        socket.to(roomId).emit("user-left", { socketId: socket.id })
+      }
+    }
+
+
+    socket.on("join-room", ({ roomId }, callback) => {
+      const foundRoom = rooms[roomId]
+      if (!foundRoom) return callback({ message: "This call does not exist or it has ended." })
+
+      const isOwner = foundRoom.instructorId === socket.user._id
+      const instructorIsHere = Object.values(foundRoom.participants).some((oneParticipant) => oneParticipant.role === "instructor")
+      if (!isOwner && !instructorIsHere) {
+        return callback({ message: "Wait for the instructor to join first." })
+      }
+
+      leaveRoom()
+
+      const others = Object.entries(foundRoom.participants).map(([socketId, oneParticipant]) => ({ socketId, ...oneParticipant }))
+
+      foundRoom.participants[socket.id] = {
+        userId: socket.user._id,
+        username: socket.user.username,
+        role: isOwner ? "instructor" : "student",
+      }
+      socket.join(roomId)
+      socket.roomId = roomId
+
+      callback({ room: roomInfo(foundRoom), others })
+    })
+
+
+    socket.on("calling", (message) => {
+      const foundRoom = rooms[socket.roomId]
+      if (!foundRoom || !foundRoom.participants[message.to]) return
+
+      io.to(message.to).emit("calling", {
+        type: message.type,
+        sdp: message.sdp,
+        candidate: message.candidate,
+        from: socket.id,
+        user: foundRoom.participants[socket.id],
+      })
+    })
+
+
+    socket.on("leave-room", leaveRoom)
+
+    socket.on("disconnect", leaveRoom)
+  })
+}
+
+module.exports = { setupVideoCall, getActiveRooms, createRoom }

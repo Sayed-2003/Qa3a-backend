@@ -9,6 +9,9 @@ const morgan = require('morgan')
 const cors = require('cors')
 const errorHandler = require('./middleware/errorHandler')
 const { standardLimiter } = require('./middleware/rateLimiters')
+const http = require('http')
+const { Server } = require('socket.io')
+const { setupVideoCall } = require('./socket/videoCall')
 
 // Routes Import
 const authRoutes = require('./routes/auth.routes')
@@ -18,6 +21,7 @@ const attendanceRoutes = require('./routes/attendance.routes')
 const bookingRoutes = require('./routes/booking.routes')
 const chatRoutes = require('./routes/chat.routes')
 const configureClassChat = require('./socket/classChat')
+const callsRoutes = require('./routes/calls.routes')
 
 
 
@@ -41,11 +45,19 @@ app.use('/users', usersRoutes)
 app.use('/attendance', attendanceRoutes)
 app.use('/bookings', bookingRoutes)
 app.use('/chat', chatRoutes)
+app.use('/calls', callsRoutes)
 
 
 
 // Error handler (must be after the routes)
 app.use(errorHandler)
+
+
+const server = http.createServer(app)
+const io = new Server(server, {
+    cors: { origin: process.env.CLIENT_URL || 'http://localhost:5173' },
+})
+setupVideoCall(io)
 
 
 // connect to database and listen on Port 3000
