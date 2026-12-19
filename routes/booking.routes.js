@@ -16,6 +16,12 @@ const notFound = (res) => res.status(404).json({ message: "Booking not found" })
 const badRequest = (res, message) => res.status(400).json({ message });
 const fail = (next, err, publicMessage) => next(Object.assign(err, { publicMessage }));
 
+function bookingMoment(booking, time) {
+    const moment = new Date(booking.date)
+    moment.setUTCHours(0, parseTime(time) || 0, 0, 0)
+    return moment
+}
+
 const getDayRange = (dateInput) => {
     const start = new Date(dateInput);
     start.setUTCHours(0, 0, 0, 0);
@@ -106,9 +112,7 @@ router.get("/me", verifyToken, async (req, res, next) => {
         const past = [];
 
         for (const booking of bookings) {
-            const bookingEnd = new Date(booking.date);
-            const [hours, minutes] = booking.endTime.split(":").map(Number);
-            bookingEnd.setHours(hours || 0, minutes || 0, 0, 0);
+            const bookingEnd = bookingMoment(booking, booking.endTime)
 
             if (bookingEnd >= now) {
                 upcoming.push(booking);
