@@ -23,7 +23,7 @@ function startOfDay(dateInput) {
 
 function populateAttendance(query) {
   return query
-    .populate("booking", "date startTime endTime purpose status")
+    .populate({ path: "booking", select: "date startTime endTime purpose status user", populate: { path: "user", select: "username role" } })
     .populate("student", "username email role")
     .populate("user", "username email role")
     .populate("classroom", "name building")
