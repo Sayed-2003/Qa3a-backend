@@ -173,6 +173,17 @@ router.put("/:id/maintenance", verifyToken, isAdmin, validateObjectId, async (re
 
 router.delete("/:id", verifyToken, isAdmin, validateObjectId, async (req, res, next) => {
   try {
+    const today = new Date()
+    today.setUTCHours(0, 0, 0, 0)
+    const upcomingBooking = await Booking.exists({
+      classroom: req.params.id,
+      status: { $in: ["pending", "approved"] },
+      date: { $gte: today },
+    })
+    if (upcomingBooking) {
+      return badRequest(res, "This classroom has upcoming bookings. Set it to maintenance instead")
+    }
+
     const deletedClassroom = await Classroom.findByIdAndDelete(req.params.id);
     if (!deletedClassroom) return notFound(res);
     return res.status(200).json({ message: "Classroom deleted", classroom: deletedClassroom });
