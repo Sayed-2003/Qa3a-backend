@@ -116,9 +116,7 @@ router.get("/me", verifyToken, async (req, res, next) => {
         const past = [];
 
         for (const booking of bookings) {
-            const bookingEnd = new Date(booking.date);
-            const [hours, minutes] = booking.endTime.split(":").map(Number);
-            bookingEnd.setHours(hours || 0, minutes || 0, 0, 0);
+            const bookingEnd = bookingMoment(booking, booking.endTime)
 
             if (bookingEnd >= now) {
                 upcoming.push(booking);
