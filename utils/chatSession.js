@@ -1,6 +1,7 @@
 const mongoose = require("mongoose")
 const Attendance = require("../models/Attendance")
 const Booking = require("../models/Booking")
+const User = require("../models/User")
 
 const EARLY_ACCESS_MINUTES = 15
 const LATE_ACCESS_MINUTES = 30
@@ -57,7 +58,7 @@ function chatRoomName(bookingId) {
   return `class-chat:${bookingId}`
 }
 
-async function getChatAccess(user, bookingId) {
+async function getChatAccess(identity, bookingId, { history = false } = {}) {
   if (!mongoose.Types.ObjectId.isValid(bookingId)) {
     throw new ChatAccessError(400, "A valid class session is required")
   }
@@ -73,12 +74,15 @@ async function getChatAccess(user, bookingId) {
   if (!['instructor', 'admin'].includes(booking.user?.role)) {
     throw new ChatAccessError(403, "Chat is only available for instructor-led class sessions")
   }
-  if (!isSessionActive(booking)) {
+  const window = sessionWindow(booking)
+  if (!window || (history ? new Date() < window.opensAt : !isSessionActive(booking))) {
     throw new ChatAccessError(403, "This class chat is not active right now")
   }
 
-  const userId = user?._id?.toString()
+  const userId = identity?._id?.toString()
   if (!userId) throw new ChatAccessError(401, "You must be signed in to use class chat")
+  const user = await User.findById(userId).select("username role isActive")
+  if (!user || !user.isActive) throw new ChatAccessError(401, "Your account is disabled or unavailable")
 
   if (user.role === "admin") {
     return { booking, room: chatRoomName(booking._id) }

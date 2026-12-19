@@ -7,24 +7,54 @@ const { serializeChatMessage } = require("../utils/chatMessage")
 const MAX_MESSAGE_LENGTH = 500
 const MAX_MESSAGES_PER_WINDOW = 5
 const RATE_LIMIT_WINDOW_MS = 10 * 1000
+const messageTimestamps = new Map()
 
 function acknowledge(callback, payload) {
   if (typeof callback === "function") callback(payload)
 }
 
-function canSendMessage(socket) {
+function canSendMessage(userId) {
   const now = Date.now()
-  const recentMessages = (socket.data.messageTimestamps || []).filter(
+  for (const [id, timestamps] of messageTimestamps) {
+    if (now - timestamps[timestamps.length - 1] >= RATE_LIMIT_WINDOW_MS) messageTimestamps.delete(id)
+  }
+  const recentMessages = (messageTimestamps.get(userId) || []).filter(
     (timestamp) => now - timestamp < RATE_LIMIT_WINDOW_MS,
   )
 
   if (recentMessages.length >= MAX_MESSAGES_PER_WINDOW) {
-    socket.data.messageTimestamps = recentMessages
+    messageTimestamps.set(userId, recentMessages)
     return false
   }
 
-  socket.data.messageTimestamps = [...recentMessages, now]
+  messageTimestamps.set(userId, [...recentMessages, now])
   return true
+}
+
+async function checkSocketAccess(socket, bookingId) {
+  let decoded
+  try {
+    decoded = jwt.verify(socket.handshake.auth?.token, process.env.JWT_SECRET)
+  } catch {
+    throw new ChatAccessError(401, "Your session has expired. Please sign in again.")
+  }
+  return getChatAccess(decoded, bookingId)
+}
+
+async function deliverToAuthorizedMembers(io, room, bookingId, message) {
+  const sockets = await io.in(room).fetchSockets()
+  await Promise.all(sockets.map(async (member) => {
+    try {
+      await checkSocketAccess(member, bookingId)
+      member.emit("chat:message", message)
+    } catch (err) {
+      // Fail closed, including when access cannot be verified because the database is unavailable.
+      await member.leave(room)
+      member.emit("chat:access-revoked", {
+        message: err instanceof ChatAccessError ? err.message : "Unable to verify class chat access",
+      })
+    }
+  }))
 }
 
 function configureClassChat(io) {
@@ -42,7 +72,6 @@ function configureClassChat(io) {
         username: user.username,
         role: user.role,
       }
-      socket.data.messageTimestamps = []
       return next()
     } catch {
       return next(new Error("Authentication required"))
@@ -50,10 +79,10 @@ function configureClassChat(io) {
   })
 
   io.on("connection", (socket) => {
-    socket.on("chat:join", async ({ bookingId } = {}, callback) => {
+    socket.on("chat:join", async (payload, callback) => {
       try {
-        const { booking, room } = await getChatAccess(socket.data.user, bookingId)
-        socket.join(room)
+        const { booking, room } = await checkSocketAccess(socket, payload?.bookingId)
+        await socket.join(room)
         acknowledge(callback, {
           ok: true,
           booking: {
@@ -70,7 +99,8 @@ function configureClassChat(io) {
       }
     })
 
-    socket.on("chat:send", async ({ bookingId, text } = {}, callback) => {
+    socket.on("chat:send", async (payload, callback) => {
+      const { bookingId, text } = payload && typeof payload === "object" ? payload : {}
       const messageText = typeof text === "string" ? text.trim() : ""
       if (!messageText || messageText.length > MAX_MESSAGE_LENGTH) {
         return acknowledge(callback, {
@@ -78,7 +108,7 @@ function configureClassChat(io) {
           message: `Messages must be between 1 and ${MAX_MESSAGE_LENGTH} characters`,
         })
       }
-      if (!canSendMessage(socket)) {
+      if (!canSendMessage(socket.data.user._id)) {
         return acknowledge(callback, {
           ok: false,
           message: "You are sending messages too quickly. Please wait a moment.",
@@ -86,7 +116,7 @@ function configureClassChat(io) {
       }
 
       try {
-        const { booking, room } = await getChatAccess(socket.data.user, bookingId)
+        const { booking, room } = await checkSocketAccess(socket, bookingId)
         if (!socket.rooms.has(room)) {
           return acknowledge(callback, { ok: false, message: "Join the class chat before sending a message" })
         }
@@ -99,7 +129,7 @@ function configureClassChat(io) {
         await createdMessage.populate("sender", "username role")
 
         const message = serializeChatMessage(createdMessage)
-        io.to(room).emit("chat:message", message)
+        await deliverToAuthorizedMembers(io, room, bookingId, message)
         return acknowledge(callback, { ok: true, message })
       } catch (err) {
         return acknowledge(callback, {
