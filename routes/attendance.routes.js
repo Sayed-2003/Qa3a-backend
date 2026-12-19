@@ -65,6 +65,15 @@ router.post("/check-in", authorizeRoles("student", "instructor"), async (req, re
       return res.status(400).json({ message: "Check-in is only available on the booking date" })
     }
 
+    const now = new Date()
+    const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes()
+    if (nowMinutes < minutesOf(booking.startTime) - 15) {
+      return res.status(400).json({ message: "Check-in opens 15 minutes before the booking starts" })
+    }
+    if (nowMinutes > minutesOf(booking.endTime)) {
+      return res.status(400).json({ message: "This booking has already ended" })
+    }
+
     const room = await Classroom.findById(booking.classroom)
     if (!room) {
       return res.status(404).json({ message: "Classroom not found" })
@@ -79,8 +88,8 @@ router.post("/check-in", authorizeRoles("student", "instructor"), async (req, re
       classroom: booking.classroom,
       user: booking.user,
       date: day,
-      status: "present",
-      checkInTime: new Date(),
+      status: nowMinutes > minutesOf(booking.startTime) + 10 ? "late" : "present",
+      checkInTime: now,
       method: "qr",
       notes,
     })
