@@ -16,6 +16,12 @@ const notFound = (res) => res.status(404).json({ message: "Booking not found" })
 const badRequest = (res, message) => res.status(400).json({ message });
 const fail = (next, err, publicMessage) => next(Object.assign(err, { publicMessage }));
 
+function bookingMoment(booking, time) {
+    const moment = new Date(booking.date)
+    moment.setUTCHours(0, parseTime(time) || 0, 0, 0)
+    return moment
+}
+
 const getDayRange = (dateInput) => {
     const start = new Date(dateInput);
     start.setUTCHours(0, 0, 0, 0);
@@ -160,6 +166,9 @@ router.put("/:id/approve", verifyToken, isAdmin, validateObjectId, async (req, r
         if (booking.status !== "pending") {
             return badRequest(res, `Cannot approve a ${booking.status} booking`);
         }
+        if (bookingMoment(booking, booking.endTime) <= new Date()) {
+            return badRequest(res, "This booking has already ended, reject it instead")
+        }
 
         booking.status = "approved";
         booking.approvedBy = req.user._id;
@@ -205,6 +214,9 @@ router.put("/:id/cancel", verifyToken, validateObjectId, async (req, res, next) 
 
         if (["rejected", "cancelled"].includes(booking.status)) {
             return badRequest(res, `Booking is already ${booking.status}`);
+        }
+        if (bookingMoment(booking, booking.endTime) <= new Date()) {
+            return badRequest(res, "This booking has already ended")
         }
 
         booking.status = "cancelled";
