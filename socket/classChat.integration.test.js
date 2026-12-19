@@ -15,6 +15,7 @@ const ChatMessage = require("../models/ChatMessage")
 const { ChatAccessError, getChatAccess } = require("../utils/chatSession")
 const { serializeChatMessage } = require("../utils/chatMessage")
 const configureClassChat = require("./classChat")
+const { setupVideoCall, createRoom } = require("./videoCall")
 
 let server
 let io
@@ -45,6 +46,7 @@ beforeEach(async () => {
   server = http.createServer()
   io = new Server(server)
   configureClassChat(io)
+  setupVideoCall(io)
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
 })
 
@@ -75,4 +77,16 @@ test("delivers saved messages and stops delivery after access is revoked", async
   expect((await send(sender, "chat:send", { bookingId: "booking", text: "hello" })).ok).toBe(true)
   expect(await revoked).toEqual({ message: "Access revoked" })
   expect(receivedAgain).not.toHaveBeenCalled()
+})
+
+test("handles chat and video call events on the same Socket.IO server", async () => {
+  const url = `http://127.0.0.1:${server.address().port}`
+  const user = { _id: "teacher", username: "teacher", role: "instructor" }
+  const room = createRoom("Test class", null, user)
+  const teacher = await connect(url, jwt.sign(user, process.env.JWT_SECRET))
+
+  expect((await send(teacher, "chat:join", { bookingId: "booking" })).ok).toBe(true)
+  const video = await send(teacher, "join-room", { roomId: room.roomId })
+  expect(video.room.roomId).toBe(room.roomId)
+  expect(video.others).toEqual([])
 })
