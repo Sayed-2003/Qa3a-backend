@@ -16,6 +16,19 @@ const notFound = (res) => res.status(404).json({ message: "Classroom not found" 
 const badRequest = (res, message) => res.status(400).json({ message });
 const fail = (next, err, publicMessage) => next(Object.assign(err, { publicMessage }));
 
+function removePastTime(slots, date) {
+  const now = new Date()
+  const today = now.toISOString().slice(0, 10)
+  if (date < today) return []
+  if (date > today) return slots
+
+  const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes()
+  return slots
+    .map((oneSlot) => ({ start: Math.max(parseTime(oneSlot.startTime), nowMinutes), end: parseTime(oneSlot.endTime) }))
+    .filter((oneSlot) => oneSlot.start < oneSlot.end)
+    .map((oneSlot) => ({ startTime: formatTime(oneSlot.start), endTime: formatTime(oneSlot.end) }))
+}
+
 router.get("/", async (req, res, next) => {
   try {
     const { capacity, building, status } = req.query;
@@ -108,7 +121,7 @@ router.get("/:id/availability", validateObjectId, async (req, res, next) => {
         timeZone: "UTC",
       },
       bookedSlots: bookedSlots.map(({ start, end, ...slot }) => slot),
-      freeSlots: classroom.status === "maintenance" ? [] : freeSlots,
+      freeSlots: classroom.status === "maintenance" ? [] : removePastTime(freeSlots, date),
     });
   } catch (err) {
     return fail(next, err, "Failed to fetch classroom availability");
