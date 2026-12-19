@@ -16,6 +16,12 @@ const notFound = (res) => res.status(404).json({ message: "Booking not found" })
 const badRequest = (res, message) => res.status(400).json({ message });
 const fail = (next, err, publicMessage) => next(Object.assign(err, { publicMessage }));
 
+function bookingMoment(booking, time) {
+    const moment = new Date(booking.date)
+    moment.setUTCHours(0, parseTime(time) || 0, 0, 0)
+    return moment
+}
+
 const getDayRange = (dateInput) => {
     const start = new Date(dateInput);
     start.setUTCHours(0, 0, 0, 0);
@@ -65,6 +71,9 @@ router.post("/", verifyToken, async (req, res, next) => {
         if (Number.isNaN(start.getTime())) {
             return badRequest(res, "Invalid booking date");
         }
+        if (bookingMoment({ date: start }, startTime) <= new Date()) {
+            return badRequest(res, "You can only book a time in the future")
+        }
 
         const conflict = await Booking.findOne({
             classroom,
@@ -83,6 +92,7 @@ router.post("/", verifyToken, async (req, res, next) => {
 
         const booking = await Booking.create({
             ...data,
+            date: start,
             attendees: count,
             user: req.user._id,
         });
