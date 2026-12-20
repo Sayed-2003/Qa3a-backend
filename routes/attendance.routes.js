@@ -31,6 +31,12 @@ function populateAttendance(query) {
     .populate("markedBy", "username")
 }
 
+async function ownsBooking(user, bookingId) {
+  if (user.role === "admin") return true
+  const foundBooking = await Booking.findById(bookingId).select("user")
+  return Boolean(foundBooking && foundBooking.user.toString() === user._id.toString())
+}
+
 function handleError(res, err) {
   console.log(err)
   if (err.code === 11000) {
@@ -121,10 +127,7 @@ router.get("/booking/:id", validateObjectId, async (req, res) => {
     if (!booking) {
       return res.status(404).json({ message: "Booking not found" })
     }
-    if (
-      !["instructor", "admin"].includes(req.user.role) &&
-      booking.user.toString() !== req.user._id.toString()
-    ) {
+    if (req.user.role !== "admin" && booking.user.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: "You are not allowed to view this booking's attendance" })
     }
 
@@ -232,6 +235,17 @@ router.get("/", authorizeRoles("instructor", "admin"), async (req, res) => {
       filter.status = status
     }
 
+    if (req.user.role === "instructor") {
+      const myBookingIds = await Booking.find({ user: req.user._id }).distinct("_id")
+      if (filter.booking) {
+        if (!myBookingIds.some((oneId) => oneId.toString() === filter.booking)) {
+          return res.status(200).json([])
+        }
+      } else {
+        filter.booking = { $in: myBookingIds }
+      }
+    }
+
     const allAttendance = await populateAttendance(
       Attendance.find(filter).sort({ date: -1, createdAt: -1 }),
     )
@@ -260,6 +274,14 @@ router.put("/:id", authorizeRoles("instructor", "admin"), validateObjectId, asyn
     }
 
     updates.markedBy = req.user._id
+
+    const foundAttendance = await Attendance.findById(req.params.id)
+    if (!foundAttendance) {
+      return res.status(404).json({ message: "Attendance not found" })
+    }
+    if (!(await ownsBooking(req.user, foundAttendance.booking))) {
+      return res.status(403).json({ message: "You can only change attendance for your own class" })
+    }
 
     const updatedAttendance = await populateAttendance(
       Attendance.findByIdAndUpdate(req.params.id, updates, { returnDocument: "after", runValidators: true }),
