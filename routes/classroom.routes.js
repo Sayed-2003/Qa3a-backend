@@ -6,6 +6,7 @@ const validateObjectId = require("../middleware/validateObjectId");
 const isAdmin = require("../middleware/isAdmin");
 const { OPERATING_HOURS, parseTime, formatTime } = require("../utils/bookingTime");
 const { TIME_ZONE, campusToday, campusDayStart, campusNowMinutes } = require("../utils/campusTime")
+const { describeBooking, notifyUser } = require("../utils/notify")
 
 const FIELDS = ["name", "building", "floor", "capacity", "equipment", "status", "image", "description"];
 const EQUIPMENT = ["projector", "computers", "whiteboard", "ac", "smartBoard"];
@@ -178,6 +179,18 @@ router.put("/:id/maintenance", verifyToken, isAdmin, validateObjectId, async (re
       { returnDocument: "after", runValidators: true }
     );
     if (!classroom) return notFound(res);
+
+    if (classroom.status === "maintenance") {
+      const affectedBookings = await Booking.find({
+        classroom: classroom._id,
+        status: { $in: ["pending", "approved"] },
+        date: { $gte: campusDayStart() },
+      })
+      for (const oneBooking of affectedBookings) {
+        await notifyUser(oneBooking.user, `${classroom.name} is now under maintenance. Your booking for ${describeBooking(oneBooking, classroom.name)} may be affected`, "/my-bookings")
+      }
+    }
+
     return res.status(200).json(classroom);
   } catch (err) {
     return fail(next, err, "Failed to update the classroom status");

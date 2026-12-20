@@ -7,6 +7,7 @@ const isAdmin = require("../middleware/isAdmin");
 const { OPERATING_HOURS, parseTime } = require("../utils/bookingTime");
 const { createBookingsSafely } = require("../utils/safeBooking")
 const { campusNow } = require("../utils/campusTime")
+const { describeBooking, notifyUser, notifyAdmins } = require("../utils/notify")
 
 const FIELDS = ["classroom", "date", "startTime", "endTime", "purpose", "attendees"];
 const VALID_STATUSES = ["pending", "approved", "rejected", "cancelled"];
@@ -94,6 +95,8 @@ router.post("/", verifyToken, async (req, res, next) => {
             return res.status(409).json({ message: "This classroom is being booked right now. Please try again" })
         }
 
+        await notifyAdmins(`New booking request from ${req.user.username} for ${describeBooking(result.createdBookings[0], room.name)}`, "/admin/bookings")
+
         return res.status(201).json(result.createdBookings[0])
     } catch (err) {
         return fail(next, err, "Failed to create booking");
@@ -174,6 +177,9 @@ router.put("/:id/approve", verifyToken, isAdmin, validateObjectId, async (req, r
         if (req.body?.adminNote !== undefined) booking.adminNote = req.body.adminNote;
 
         const updatedBooking = await booking.save();
+        const foundClassroom = await Classroom.findById(booking.classroom).select("name")
+        const note = booking.adminNote ? ` Note: ${booking.adminNote}` : ""
+        await notifyUser(booking.user, `Your booking for ${describeBooking(booking, foundClassroom?.name)} was approved.${note}`, "/my-bookings")
         return res.status(200).json(updatedBooking);
     } catch (err) {
         return fail(next, err, "Failed to approve the booking");
@@ -195,6 +201,9 @@ router.put("/:id/reject", verifyToken, isAdmin, validateObjectId, async (req, re
         if (req.body?.adminNote !== undefined) booking.adminNote = req.body.adminNote;
 
         const updatedBooking = await booking.save();
+        const foundClassroom = await Classroom.findById(booking.classroom).select("name")
+        const note = booking.adminNote ? ` Reason: ${booking.adminNote}` : ""
+        await notifyUser(booking.user, `Your booking for ${describeBooking(booking, foundClassroom?.name)} was rejected.${note}`, "/my-bookings")
         return res.status(200).json(updatedBooking);
     } catch (err) {
         return fail(next, err, "Failed to reject the booking");
