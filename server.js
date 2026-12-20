@@ -20,6 +20,8 @@ const bookingRoutes = require('./routes/booking.routes')
 const chatRoutes = require('./routes/chat.routes')
 const configureClassChat = require('./socket/classChat')
 const callsRoutes = require('./routes/calls.routes')
+const notificationsRoutes = require('./routes/notifications.routes')
+const { startBookingReminders } = require('./utils/bookingReminders')
 
 
 
@@ -44,6 +46,7 @@ app.use('/attendance', attendanceRoutes)
 app.use('/bookings', bookingRoutes)
 app.use('/chat', chatRoutes)
 app.use('/calls', callsRoutes)
+app.use('/notifications', notificationsRoutes)
 
 
 
@@ -65,6 +68,7 @@ async function startServer() {
     })
     configureClassChat(io)
     setupVideoCall(io)
+    startBookingReminders()
 
     server.listen(PORT, () => {
         console.log(`App is running on port ${PORT}`);

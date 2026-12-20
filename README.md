@@ -83,3 +83,13 @@ Socket.IO (`socket/videoCall.js`). The client sends its JWT in `auth.token` and 
 Test on one computer: sign in as an instructor in a normal Chrome window, open Video Calls and press Start Call. Sign in as a student in an Incognito window and press Join. Allow the camera in both. The browser only allows the camera on `localhost` or `https`.
 
 Limits: calls are kept in memory, so restarting the server or refreshing the instructor's page ends the call. A student can't join before the instructor. Only STUN servers are used, so some strict networks would also need a TURN server.
+
+## Notifications
+
+Users get a notification when an admin approves or rejects their booking, when their room is set to maintenance, and about an hour before an approved booking starts. Admins get one for every new booking request.
+
+| Method | Route | Who |
+|---|---|---|
+| GET | /notifications | logged in, my latest 50 and the unread count |
+| PUT | /notifications/:id/read | logged in, mark one as read |
+| PUT | /notifications/read-all | logged in, mark all as read |
