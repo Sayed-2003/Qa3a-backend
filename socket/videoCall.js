@@ -3,6 +3,17 @@ const crypto = require("crypto")
 const { setupVideoChat } = require("./videoChat")
 
 const rooms = {}
+const EMPTY_ROOM_MINUTES = 10
+
+function removeEmptyRooms() {
+  const now = Date.now()
+  Object.values(rooms).forEach((oneRoom) => {
+    const isEmpty = Object.keys(oneRoom.participants).length === 0
+    if (isEmpty && now - oneRoom.emptySince.getTime() > EMPTY_ROOM_MINUTES * 60 * 1000) {
+      delete rooms[oneRoom.roomId]
+    }
+  })
+}
 
 function roomInfo(room) {
   return {
@@ -28,12 +39,15 @@ function createRoom(title, classroomName, user) {
     instructorId: user._id,
     instructorName: user.username,
     createdAt: new Date(),
+    emptySince: new Date(),
     participants: {},
   }
   return roomInfo(rooms[roomId])
 }
 
 function setupVideoCall(io) {
+  setInterval(removeEmptyRooms, 60 * 1000).unref()
+
   io.use((socket, next) => {
     try {
       const decoded = jwt.verify(socket.handshake.auth.token, process.env.JWT_SECRET)
@@ -52,6 +66,7 @@ function setupVideoCall(io) {
       if (!foundRoom) return
 
       delete foundRoom.participants[socket.id]
+      if (Object.keys(foundRoom.participants).length === 0) foundRoom.emptySince = new Date()
       socket.leave(roomId)
       socket.roomId = null
 
@@ -111,4 +126,4 @@ function setupVideoCall(io) {
   })
 }
 
-module.exports = { setupVideoCall, getActiveRooms, createRoom }
+module.exports = { setupVideoCall, getActiveRooms, createRoom, removeEmptyRooms }
