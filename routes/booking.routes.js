@@ -1,4 +1,5 @@
 const router = require("express").Router();
+const mongoose = require("mongoose")
 const Booking = require("../models/Booking");
 const Classroom = require("../models/Classroom");
 const verifyToken = require("../middleware/verifyToken");
@@ -11,6 +12,8 @@ const { describeBooking, notifyUser, notifyAdmins } = require("../utils/notify")
 
 const FIELDS = ["classroom", "date", "startTime", "endTime", "purpose", "attendees"];
 const VALID_STATUSES = ["pending", "approved", "rejected", "cancelled"];
+const MAX_REPEAT_WEEKS = 12
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
 const pickFields = (body = {}) =>
     Object.fromEntries(FIELDS.filter((oneField) => body[oneField] !== undefined).map((oneField) => [oneField, body[oneField]]));
@@ -78,16 +81,31 @@ router.post("/", verifyToken, async (req, res, next) => {
             return badRequest(res, "You can only book a time in the future")
         }
 
-        const result = await createBookingsSafely(classroom, [{
-            ...data,
-            date: start,
-            attendees: count,
-            user: req.user._id,
-        }])
+        const repeatWeeks = req.body.repeatWeeks === undefined ? 1 : Number(req.body.repeatWeeks)
+        if (!Number.isInteger(repeatWeeks) || repeatWeeks < 1 || repeatWeeks > MAX_REPEAT_WEEKS) {
+            return badRequest(res, `repeatWeeks must be a whole number from 1 to ${MAX_REPEAT_WEEKS}`)
+        }
+
+        const seriesId = repeatWeeks > 1 ? new mongoose.Types.ObjectId() : undefined
+        const bookingsData = []
+        for (let week = 0; week < repeatWeeks; week++) {
+            bookingsData.push({
+                ...data,
+                date: new Date(start.getTime() + week * WEEK_MS),
+                attendees: count,
+                user: req.user._id,
+                seriesId,
+            })
+        }
+
+        const result = await createBookingsSafely(classroom, bookingsData)
 
         if (result.conflict) {
+            const conflictDay = result.failedBooking.date.toISOString().slice(0, 10)
             return res.status(409).json({
-                message: "Time slot conflicts with an existing booking",
+                message: repeatWeeks > 1
+                    ? `The booking on ${conflictDay} conflicts with an existing booking, so no weeks were booked`
+                    : "Time slot conflicts with an existing booking",
                 conflict: result.conflict,
             })
         }
@@ -95,8 +113,12 @@ router.post("/", verifyToken, async (req, res, next) => {
             return res.status(409).json({ message: "This classroom is being booked right now. Please try again" })
         }
 
-        await notifyAdmins(`New booking request from ${req.user.username} for ${describeBooking(result.createdBookings[0], room.name)}`, "/admin/bookings")
+        const weeksText = repeatWeeks > 1 ? `, repeating weekly for ${repeatWeeks} weeks` : ""
+        await notifyAdmins(`New booking request from ${req.user.username} for ${describeBooking(result.createdBookings[0], room.name)}${weeksText}`, "/admin/bookings")
 
+        if (repeatWeeks > 1) {
+            return res.status(201).json({ ...result.createdBookings[0].toJSON(), seriesBookings: result.createdBookings })
+        }
         return res.status(201).json(result.createdBookings[0])
     } catch (err) {
         return fail(next, err, "Failed to create booking");
@@ -234,5 +256,57 @@ router.put("/:id/cancel", verifyToken, validateObjectId, async (req, res, next) 
         return fail(next, err, "Failed to cancel the booking");
     }
 });
+
+router.put("/series/:seriesId/approve", verifyToken, isAdmin, async (req, res) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.seriesId)) {
+            return res.status(404).json({ message: "Series not found" })
+        }
+        const pendingBookings = await Booking.find({ seriesId: req.params.seriesId, status: "pending" })
+        const now = campusNow()
+        const openBookings = pendingBookings.filter((oneBooking) => bookingMoment(oneBooking, oneBooking.endTime) > now)
+        if (openBookings.length === 0) {
+            return res.status(400).json({ message: "There are no pending weeks left to approve" })
+        }
+
+        for (const oneBooking of openBookings) {
+            oneBooking.status = "approved"
+            oneBooking.approvedBy = req.user._id
+            if (req.body?.adminNote !== undefined) oneBooking.adminNote = req.body.adminNote
+            await oneBooking.save()
+        }
+
+        const foundClassroom = await Classroom.findById(openBookings[0].classroom).select("name")
+        await notifyUser(openBookings[0].user, `Your weekly booking for ${describeBooking(openBookings[0], foundClassroom?.name)} was approved for ${openBookings.length} weeks`, "/my-bookings")
+        res.status(200).json({ message: `Approved ${openBookings.length} weeks`, approved: openBookings.length })
+    } catch (err) {
+        console.error(err)
+        res.status(500).json({ message: "Internal Server Error" })
+    }
+})
+
+router.put("/series/:seriesId/cancel", verifyToken, async (req, res) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.seriesId)) {
+            return res.status(404).json({ message: "Series not found" })
+        }
+        const seriesBookings = await Booking.find({ seriesId: req.params.seriesId, status: { $in: ["pending", "approved"] } })
+        if (seriesBookings.some((oneBooking) => oneBooking.user.toString() !== req.user._id.toString())) {
+            return res.status(403).json({ message: "Not authorized to cancel this booking" })
+        }
+
+        const now = campusNow()
+        const futureBookings = seriesBookings.filter((oneBooking) => bookingMoment(oneBooking, oneBooking.startTime) > now)
+        if (futureBookings.length === 0) {
+            return res.status(400).json({ message: "There are no future weeks left to cancel" })
+        }
+
+        await Booking.updateMany({ _id: { $in: futureBookings.map((oneBooking) => oneBooking._id) } }, { status: "cancelled" })
+        res.status(200).json({ message: `Cancelled ${futureBookings.length} weeks`, cancelled: futureBookings.length })
+    } catch (err) {
+        console.error(err)
+        res.status(500).json({ message: "Internal Server Error" })
+    }
+})
 
 module.exports = router;

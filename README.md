@@ -37,6 +37,10 @@ Note: the role is saved inside the token, so after an admin changes someone's ro
 | PUT | /bookings/:id/approve | admin |
 | PUT | /bookings/:id/reject | admin |
 | PUT | /bookings/:id/cancel | booking owner |
+| PUT | /bookings/series/:seriesId/approve | admin |
+| PUT | /bookings/series/:seriesId/cancel | booking owner |
+
+Send `repeatWeeks` (1-12) with POST /bookings to book the same time every week. All weeks are booked together: if one week conflicts, none are booked.
 
 Availability returns booked slots and contiguous free gaps in the 08:00-22:00 operating window (Bahrain time). Pending and approved bookings occupy time; classrooms under maintenance have no free slots. Booking times use `HH:mm` and must fit within that window.
 

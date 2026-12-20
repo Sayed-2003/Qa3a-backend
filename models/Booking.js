@@ -53,6 +53,10 @@ const bookingSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    seriesId: {
+      type: mongoose.Schema.Types.ObjectId,
+      index: true,
+    },
   },
   { timestamps: true }
 )
