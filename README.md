@@ -93,3 +93,9 @@ Users get a notification when an admin approves or rejects their booking, when t
 | GET | /notifications | logged in, my latest 50 and the unread count |
 | PUT | /notifications/:id/read | logged in, mark one as read |
 | PUT | /notifications/read-all | logged in, mark all as read |
+
+## Analytics
+
+| Method | Route | Who |
+|---|---|---|
+| GET | /analytics/summary?from=YYYY-MM-DD&to=YYYY-MM-DD | admin. Defaults to the last 30 days. Returns booking, user, classroom and attendance totals, no-shows, busiest rooms, peak hours, busiest days and occupancy per room |
