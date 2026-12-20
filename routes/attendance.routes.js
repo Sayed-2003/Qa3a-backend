@@ -8,6 +8,7 @@ const Attendance = require("../models/Attendance")
 const Booking = require("../models/Booking")
 const Classroom = require("../models/Classroom")
 const User = require("../models/User")
+const { campusNow, campusNowMinutes } = require("../utils/campusTime")
 
 const STATUSES = ["present", "late", "absent"]
 
@@ -15,7 +16,7 @@ router.use(verifyToken)
 
 
 function startOfDay(dateInput) {
-  const day = dateInput ? new Date(dateInput) : new Date()
+  const day = dateInput ? new Date(dateInput) : campusNow()
   if (Number.isNaN(day.getTime())) return null
   day.setUTCHours(0, 0, 0, 0)
   return day
@@ -66,7 +67,7 @@ router.post("/check-in", authorizeRoles("student", "instructor"), async (req, re
     }
 
     const now = new Date()
-    const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes()
+    const nowMinutes = campusNowMinutes()
     if (nowMinutes < minutesOf(booking.startTime) - 15) {
       return res.status(400).json({ message: "Check-in opens 15 minutes before the booking starts" })
     }
@@ -359,7 +360,7 @@ router.post("/qr-check-in", authorizeRoles("student", "instructor"), async (req,
     })
 
     const now = new Date()
-    const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes()
+    const nowMinutes = campusNowMinutes()
     const currentBooking = todaysBookings.find((oneBooking) => {
       return nowMinutes >= minutesOf(oneBooking.startTime) - 15 && nowMinutes <= minutesOf(oneBooking.endTime)
     })

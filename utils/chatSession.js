@@ -2,6 +2,7 @@ const mongoose = require("mongoose")
 const Attendance = require("../models/Attendance")
 const Booking = require("../models/Booking")
 const User = require("../models/User")
+const { toRealTime } = require("./campusTime")
 
 const EARLY_ACCESS_MINUTES = 15
 const LATE_ACCESS_MINUTES = 30
@@ -28,20 +29,20 @@ function sessionWindow(booking) {
     return null
   }
 
-  const start = new Date(Date.UTC(
+  const start = toRealTime(new Date(Date.UTC(
     date.getUTCFullYear(),
     date.getUTCMonth(),
     date.getUTCDate(),
     startHours,
     startMinutes,
-  ))
-  const end = new Date(Date.UTC(
+  )))
+  const end = toRealTime(new Date(Date.UTC(
     date.getUTCFullYear(),
     date.getUTCMonth(),
     date.getUTCDate(),
     endHours,
     endMinutes,
-  ))
+  )))
 
   return {
     opensAt: new Date(start.getTime() - EARLY_ACCESS_MINUTES * 60 * 1000),

@@ -6,6 +6,7 @@ const validateObjectId = require("../middleware/validateObjectId");
 const isAdmin = require("../middleware/isAdmin");
 const { OPERATING_HOURS, parseTime } = require("../utils/bookingTime");
 const { createBookingsSafely } = require("../utils/safeBooking")
+const { campusNow } = require("../utils/campusTime")
 
 const FIELDS = ["classroom", "date", "startTime", "endTime", "purpose", "attendees"];
 const VALID_STATUSES = ["pending", "approved", "rejected", "cancelled"];
@@ -50,7 +51,7 @@ router.post("/", verifyToken, async (req, res, next) => {
             return badRequest(res, "endTime must be after startTime");
         }
         if (startMinutes < OPERATING_HOURS.start || endMinutes > OPERATING_HOURS.end) {
-            return badRequest(res, "Bookings must be within 08:00-22:00 UTC");
+            return badRequest(res, "Bookings must be within 08:00-22:00");
         }
 
         const room = await Classroom.findById(classroom);
@@ -72,7 +73,7 @@ router.post("/", verifyToken, async (req, res, next) => {
         if (Number.isNaN(start.getTime())) {
             return badRequest(res, "Invalid booking date");
         }
-        if (bookingMoment({ date: start }, startTime) <= new Date()) {
+        if (bookingMoment({ date: start }, startTime) <= campusNow()) {
             return badRequest(res, "You can only book a time in the future")
         }
 
@@ -107,7 +108,7 @@ router.get("/me", verifyToken, async (req, res, next) => {
             .populate("approvedBy", "username email")
             .sort({ date: 1, startTime: 1 });
 
-        const now = new Date();
+        const now = campusNow()
         const upcoming = [];
         const past = [];
 
@@ -164,7 +165,7 @@ router.put("/:id/approve", verifyToken, isAdmin, validateObjectId, async (req, r
         if (booking.status !== "pending") {
             return badRequest(res, `Cannot approve a ${booking.status} booking`);
         }
-        if (bookingMoment(booking, booking.endTime) <= new Date()) {
+        if (bookingMoment(booking, booking.endTime) <= campusNow()) {
             return badRequest(res, "This booking has already ended, reject it instead")
         }
 
@@ -213,7 +214,7 @@ router.put("/:id/cancel", verifyToken, validateObjectId, async (req, res, next) 
         if (["rejected", "cancelled"].includes(booking.status)) {
             return badRequest(res, `Booking is already ${booking.status}`);
         }
-        if (bookingMoment(booking, booking.endTime) <= new Date()) {
+        if (bookingMoment(booking, booking.endTime) <= campusNow()) {
             return badRequest(res, "This booking has already ended")
         }
 

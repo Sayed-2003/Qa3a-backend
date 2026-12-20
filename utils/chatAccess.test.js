@@ -7,13 +7,14 @@ const Booking = require("../models/Booking")
 const User = require("../models/User")
 const Attendance = require("../models/Attendance")
 const { getChatAccess } = require("./chatSession")
+const { campusNow } = require("./campusTime")
 
 const bookingId = new mongoose.Types.ObjectId()
 const instructorId = new mongoose.Types.ObjectId()
 const userId = new mongoose.Types.ObjectId()
 
 function mockBooking() {
-  const date = new Date()
+  const date = campusNow()
   const minutes = date.getUTCHours() * 60 + date.getUTCMinutes()
   const time = (value) => `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`
   return {
