@@ -46,6 +46,16 @@ Availability returns booked slots and contiguous free gaps in the 08:00-22:00 op
 
 All booking dates and times are in the campus time zone. It is `Asia/Bahrain` by default; set `TIME_ZONE` in `.env` to change it.
 
+## Waitlist
+
+| Method | Route | Who |
+|---|---|---|
+| POST | /waitlist | logged in |
+| GET | /waitlist/me | logged in |
+| DELETE | /waitlist/:id | entry owner |
+
+Users can join the waitlist only for a time that is already taken. When a booking at that time is cancelled or rejected, the first person on the waitlist whose time is now free gets a pending booking and a notification.
+
 ## Attendance
 
 Attendance records are tied to an approved booking. One booking can have one attendance record.

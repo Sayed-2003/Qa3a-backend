@@ -22,6 +22,7 @@ const configureClassChat = require('./socket/classChat')
 const callsRoutes = require('./routes/calls.routes')
 const notificationsRoutes = require('./routes/notifications.routes')
 const analyticsRoutes = require('./routes/analytics.routes')
+const waitlistRoutes = require('./routes/waitlist.routes')
 const { startBookingReminders } = require('./utils/bookingReminders')
 
 
@@ -49,6 +50,7 @@ app.use('/chat', chatRoutes)
 app.use('/calls', callsRoutes)
 app.use('/notifications', notificationsRoutes)
 app.use('/analytics', analyticsRoutes)
+app.use('/waitlist', waitlistRoutes)
 
 
 

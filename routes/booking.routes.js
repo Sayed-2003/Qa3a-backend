@@ -9,6 +9,7 @@ const { OPERATING_HOURS, parseTime } = require("../utils/bookingTime");
 const { createBookingsSafely } = require("../utils/safeBooking")
 const { campusNow } = require("../utils/campusTime")
 const { describeBooking, notifyUser, notifyAdmins } = require("../utils/notify")
+const { promoteWaitlist } = require("../utils/waitlist")
 
 const FIELDS = ["classroom", "date", "startTime", "endTime", "purpose", "attendees"];
 const VALID_STATUSES = ["pending", "approved", "rejected", "cancelled"];
@@ -226,6 +227,7 @@ router.put("/:id/reject", verifyToken, isAdmin, validateObjectId, async (req, re
         const foundClassroom = await Classroom.findById(booking.classroom).select("name")
         const note = booking.adminNote ? ` Reason: ${booking.adminNote}` : ""
         await notifyUser(booking.user, `Your booking for ${describeBooking(booking, foundClassroom?.name)} was rejected.${note}`, "/my-bookings")
+        await promoteWaitlist(booking.classroom, booking.date)
         return res.status(200).json(updatedBooking);
     } catch (err) {
         return fail(next, err, "Failed to reject the booking");
@@ -251,6 +253,7 @@ router.put("/:id/cancel", verifyToken, validateObjectId, async (req, res, next) 
 
         booking.status = "cancelled";
         const updatedBooking = await booking.save();
+        await promoteWaitlist(booking.classroom, booking.date)
         return res.status(200).json(updatedBooking);
     } catch (err) {
         return fail(next, err, "Failed to cancel the booking");
@@ -302,6 +305,9 @@ router.put("/series/:seriesId/cancel", verifyToken, async (req, res) => {
         }
 
         await Booking.updateMany({ _id: { $in: futureBookings.map((oneBooking) => oneBooking._id) } }, { status: "cancelled" })
+        for (const oneBooking of futureBookings) {
+            await promoteWaitlist(oneBooking.classroom, oneBooking.date)
+        }
         res.status(200).json({ message: `Cancelled ${futureBookings.length} weeks`, cancelled: futureBookings.length })
     } catch (err) {
         console.error(err)
