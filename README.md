@@ -38,7 +38,9 @@ Note: the role is saved inside the token, so after an admin changes someone's ro
 | PUT | /bookings/:id/reject | admin |
 | PUT | /bookings/:id/cancel | booking owner |
 
-Availability returns booked slots and contiguous free gaps in the 08:00-22:00 UTC operating window. Pending and approved bookings occupy time; classrooms under maintenance have no free slots. Booking times use `HH:mm` and must fit within that window.
+Availability returns booked slots and contiguous free gaps in the 08:00-22:00 operating window (Bahrain time). Pending and approved bookings occupy time; classrooms under maintenance have no free slots. Booking times use `HH:mm` and must fit within that window.
+
+All booking dates and times are in the campus time zone. It is `Asia/Bahrain` by default; set `TIME_ZONE` in `.env` to change it.
 
 ## Attendance
 

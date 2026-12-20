@@ -5,6 +5,7 @@ const verifyToken = require("../middleware/verifyToken");
 const validateObjectId = require("../middleware/validateObjectId");
 const isAdmin = require("../middleware/isAdmin");
 const { OPERATING_HOURS, parseTime, formatTime } = require("../utils/bookingTime");
+const { TIME_ZONE, campusToday, campusDayStart, campusNowMinutes } = require("../utils/campusTime")
 
 const FIELDS = ["name", "building", "floor", "capacity", "equipment", "status", "image", "description"];
 const EQUIPMENT = ["projector", "computers", "whiteboard", "ac", "smartBoard"];
@@ -17,12 +18,11 @@ const badRequest = (res, message) => res.status(400).json({ message });
 const fail = (next, err, publicMessage) => next(Object.assign(err, { publicMessage }));
 
 function removePastTime(slots, date) {
-  const now = new Date()
-  const today = now.toISOString().slice(0, 10)
+  const today = campusToday()
   if (date < today) return []
   if (date > today) return slots
 
-  const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes()
+  const nowMinutes = campusNowMinutes()
   return slots
     .map((oneSlot) => ({ start: Math.max(parseTime(oneSlot.startTime), nowMinutes), end: parseTime(oneSlot.endTime) }))
     .filter((oneSlot) => oneSlot.start < oneSlot.end)
@@ -118,7 +118,7 @@ router.get("/:id/availability", validateObjectId, async (req, res, next) => {
       operatingHours: {
         startTime: OPERATING_HOURS.startTime,
         endTime: OPERATING_HOURS.endTime,
-        timeZone: "UTC",
+        timeZone: TIME_ZONE,
       },
       bookedSlots: bookedSlots.map(({ start, end, ...slot }) => slot),
       freeSlots: classroom.status === "maintenance" ? [] : removePastTime(freeSlots, date),
@@ -186,8 +186,7 @@ router.put("/:id/maintenance", verifyToken, isAdmin, validateObjectId, async (re
 
 router.delete("/:id", verifyToken, isAdmin, validateObjectId, async (req, res, next) => {
   try {
-    const today = new Date()
-    today.setUTCHours(0, 0, 0, 0)
+    const today = campusDayStart()
     const upcomingBooking = await Booking.exists({
       classroom: req.params.id,
       status: { $in: ["pending", "approved"] },
