@@ -40,4 +40,4 @@ async function createBookingsSafely(classroomId, bookingsData) {
   return { busy: true }
 }
 
-module.exports = { createBookingsSafely }
+module.exports = { createBookingsSafely, findConflict }
