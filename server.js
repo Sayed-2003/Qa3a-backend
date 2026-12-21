@@ -23,6 +23,7 @@ const callsRoutes = require('./routes/calls.routes')
 const notificationsRoutes = require('./routes/notifications.routes')
 const analyticsRoutes = require('./routes/analytics.routes')
 const waitlistRoutes = require('./routes/waitlist.routes')
+const classesRoutes = require('./routes/classes.routes')
 const { startBookingReminders } = require('./utils/bookingReminders')
 
 
@@ -51,6 +52,7 @@ app.use('/calls', callsRoutes)
 app.use('/notifications', notificationsRoutes)
 app.use('/analytics', analyticsRoutes)
 app.use('/waitlist', waitlistRoutes)
+app.use('/classes', classesRoutes)
 
 
 
