@@ -1,8 +1,10 @@
+const Class = require("../models/Class")
+const User = require("../models/User")
 const jwt = require("jsonwebtoken")
 const crypto = require("crypto")
 const { setupVideoChat } = require("./videoChat")
 
-const rooms = {}
+const rooms = Object.create(null)
 const EMPTY_ROOM_MINUTES = 10
 
 function removeEmptyRooms() {
@@ -18,6 +20,7 @@ function removeEmptyRooms() {
 function roomInfo(room) {
   return {
     roomId: room.roomId,
+    classId: room.classId,
     title: room.title,
     classroomName: room.classroomName,
     instructorName: room.instructorName,
@@ -26,17 +29,18 @@ function roomInfo(room) {
   }
 }
 
-function getActiveRooms() {
-  return Object.values(rooms).map(roomInfo)
+function getActiveRooms(owners) {
+  return Object.values(rooms).filter(room => owners.get(room.classId) === room.instructorId).map(roomInfo)
 }
 
-function createRoom(title, classroomName, user) {
+function createRoom(title, classroomName, user, classId) {
   const roomId = crypto.randomUUID()
   rooms[roomId] = {
     roomId,
+    classId,
     title: title?.trim() || `${user.username}'s class`,
     classroomName,
-    instructorId: user._id,
+    instructorId: String(user._id),
     instructorName: user.username,
     createdAt: new Date(),
     emptySince: new Date(),
@@ -80,17 +84,30 @@ function setupVideoCall(io) {
     }
 
 
-    socket.on("join-room", ({ roomId }, callback) => {
+    socket.on("join-room", async ({ roomId }, callback) => {
+      if (typeof callback !== "function" || typeof roomId !== "string") return
       const foundRoom = rooms[roomId]
       if (!foundRoom) return callback({ message: "This call does not exist or it has ended." })
 
       const isOwner = foundRoom.instructorId === socket.user._id
+      try {
+        const user = await User.findById(socket.user._id).select("role isActive")
+        const filter = { _id: foundRoom.classId, instructor: foundRoom.instructorId }
+        if (!isOwner) filter.students = socket.user._id
+        if (!user?.isActive || user.role !== (isOwner ? "instructor" : "student") ||
+            !await Class.exists(filter)) {
+          return callback({ message: "You are not assigned to this class." })
+        }
+      } catch {
+        return callback({ message: "Could not verify class access." })
+      }
+      if (!socket.connected || rooms[roomId] !== foundRoom) return callback({ message: "Call ended." })
       const instructorIsHere = Object.values(foundRoom.participants).some((oneParticipant) => oneParticipant.role === "instructor")
       if (!isOwner && !instructorIsHere) {
         return callback({ message: "Wait for the instructor to join first." })
       }
 
-      leaveRoom()
+      if (socket.roomId !== roomId) leaveRoom()
 
       const others = Object.entries(foundRoom.participants).map(([socketId, oneParticipant]) => ({ socketId, ...oneParticipant }))
 

@@ -1,3 +1,4 @@
+jest.mock("../models/Class", () => ({ exists: async ({ instructor }) => instructor === "teacher" }))
 jest.mock("../models/User", () => ({ findById: jest.fn() }))
 jest.mock("../models/ChatMessage", () => ({ create: jest.fn() }))
 jest.mock("../utils/chatSession", () => ({
@@ -39,7 +40,7 @@ function send(socket, event, payload) {
 beforeEach(async () => {
   process.env.JWT_SECRET = "test-secret"
   clients = []
-  User.findById.mockImplementation((id) => ({ select: async () => ({ _id: id, role: "student", isActive: true }) }))
+  User.findById.mockImplementation((id) => ({ select: async () => ({ _id: id, role: id === "teacher" ? "instructor" : "student", isActive: true }) }))
   ChatMessage.create.mockResolvedValue({ populate: async () => {} })
   serializeChatMessage.mockReturnValue({ id: "saved-message", text: "hello" })
   getChatAccess.mockResolvedValue({ booking: { _id: "booking" }, room: "chat-room" })
@@ -82,7 +83,7 @@ test("delivers saved messages and stops delivery after access is revoked", async
 test("handles chat and video call events on the same Socket.IO server", async () => {
   const url = `http://127.0.0.1:${server.address().port}`
   const user = { _id: "teacher", username: "teacher", role: "instructor" }
-  const room = createRoom("Test class", null, user)
+  const room = createRoom("Test class", null, user, "class")
   const teacher = await connect(url, jwt.sign(user, process.env.JWT_SECRET))
 
   expect((await send(teacher, "chat:join", { bookingId: "booking" })).ok).toBe(true)
