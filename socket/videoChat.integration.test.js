@@ -1,3 +1,5 @@
+jest.mock('../models/Class', () => ({ exists: jest.fn() }))
+const Class = require('../models/Class')
 jest.mock('../models/User', () => ({ findById: jest.fn() }))
 jest.mock('../models/VideoChatMessage', () => ({ create: jest.fn(), find: jest.fn(), findOne: jest.fn() }))
 
@@ -38,8 +40,10 @@ beforeEach(async () => {
   process.env.JWT_SECRET = 'video-chat-test-secret'
   clients = []
   disabledUsers = new Set()
+  Class.exists.mockImplementation(async ({ _id, students }) =>
+    !students || (_id === 'first' && students === student._id))
   User.findById.mockImplementation((id) => ({
-    select: async () => ({ _id: id, username: id, role: 'student', isActive: !disabledUsers.has(id) }),
+    select: async () => ({ _id: id, username: id, role: id.includes('teacher') ? 'instructor' : 'student', isActive: !disabledUsers.has(id) }),
   }))
   VideoChatMessage.create.mockImplementation(async ({ roomId, sender, text }) => ({
     _id: 'message-id', roomId, text, createdAt: new Date('2026-01-01T00:00:00Z'),
@@ -63,16 +67,18 @@ afterEach(async () => {
 })
 
 test('only call participants can send and receive messages', async () => {
-  const room = createRoom('Class', null, teacher)
+  const room = createRoom('Class', null, teacher, 'first')
   const teacherSocket = await connect(teacher)
   const studentSocket = await connect(student)
   const outsider = await connect({ _id: 'outsider-video-test', username: 'outsider', role: 'student' })
   const otherTeacher = { _id: 'other-teacher-video-test', username: 'other', role: 'instructor' }
-  const otherRoom = createRoom('Other class', null, otherTeacher)
+  const otherRoom = createRoom('Other class', null, otherTeacher, 'second')
   const otherSocket = await connect(otherTeacher)
   expect((await send(teacherSocket, 'join-room', { roomId: room.roomId })).room.roomId).toBe(room.roomId)
   expect((await send(studentSocket, 'join-room', { roomId: room.roomId })).room.roomId).toBe(room.roomId)
   expect((await send(otherSocket, 'join-room', { roomId: otherRoom.roomId })).room.roomId).toBe(otherRoom.roomId)
+  expect((await send(studentSocket, 'join-room', { roomId: otherRoom.roomId })).message).toMatch(/not assigned/)
+  expect((await send(outsider, 'join-room', { roomId: room.roomId })).message).toMatch(/not assigned/)
   expect((await send(outsider, 'video-chat:send', { text: 'hello' })).ok).toBe(false)
   expect((await send(outsider, 'video-chat:history', {})).ok).toBe(false)
 
@@ -91,7 +97,7 @@ test('only call participants can send and receive messages', async () => {
 })
 
 test('disabled call participants do not receive chat messages', async () => {
-  const room = createRoom('Class', null, teacher)
+  const room = createRoom('Class', null, teacher, 'first')
   const teacherSocket = await connect(teacher)
   const studentSocket = await connect(student)
   await send(teacherSocket, 'join-room', { roomId: room.roomId })

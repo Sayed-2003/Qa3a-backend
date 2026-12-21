@@ -1,3 +1,4 @@
+const ClassAttendance = require("../models/ClassAttendance")
 const router = require("express").Router()
 const mongoose = require("mongoose")
 const crypto = require("crypto")
@@ -115,7 +116,14 @@ router.get("/me", async (req, res) => {
         $or: [{ student: req.user._id }, { user: req.user._id }],
       }).sort({ date: -1 }),
     )
-    res.status(200).json(myAttendance)
+    const sheets = await ClassAttendance.find(
+      { "marks.student": req.user._id },
+      { date: 1, className: 1, "marks.$": 1 },
+    ).lean()
+    const classRecords = sheets.map(({ _id, date, className, marks }) => ({
+      _id, date, className, status: marks[0].status, method: "manual",
+    }))
+    res.json([...myAttendance, ...classRecords].sort((a, b) => b.date - a.date))
   } catch (err) {
     handleError(res, err)
   }

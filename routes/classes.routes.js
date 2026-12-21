@@ -1,3 +1,5 @@
+const ClassAttendance = require("../models/ClassAttendance")
+const { campusToday } = require("../utils/campusTime")
 const router = require("express").Router()
 const mongoose = require("mongoose")
 const Class = require("../models/Class")
@@ -44,7 +46,7 @@ router.get("/", async (req, res, next) => {
       : req.user.role === "instructor"
         ? { instructor: req.user._id }
         : { students: req.user._id }
-    const classes = await withRoster(Class.find(filter).sort({ code: 1, name: 1 }))
+    const classes = await withRoster(Class.find(filter).select("-announcements").sort({ code: 1, name: 1 }))
     return res.status(200).json(classes)
   } catch (err) {
     return next(err)
@@ -58,14 +60,67 @@ router.get("/:id", validateObjectId, async (req, res, next) => {
 
     const userId = req.user._id.toString()
     const assigned = req.user.role === "admin"
-      || oneClass.instructor._id.toString() === userId
-      || oneClass.students.some((student) => student._id.toString() === userId)
+      || (req.user.role === "instructor" && String(oneClass.instructor?._id) === userId)
+      || (req.user.role === "student" && oneClass.students.some(student => String(student._id) === userId))
     if (!assigned) return res.status(403).json({ message: "You are not assigned to this class" })
 
     return res.status(200).json(oneClass)
   } catch (err) {
     return next(err)
   }
+})
+
+async function loadTeachingClass(req, res, next) {
+  const course = await Class.findOne({ _id: req.params.id, instructor: req.user._id })
+    .select("code name students")
+  if (!course) return res.status(403).json({ message: "You do not teach this class." })
+  req.course = course
+  next()
+}
+
+const attendanceAccess = [authorizeRoles("instructor"), validateObjectId, loadTeachingClass]
+
+router.get("/:id/attendance", ...attendanceAccess, async (req, res) => {
+  const date = campusToday()
+  const sheet = await ClassAttendance.findOne({ course: req.course._id, date })
+  res.json({ date, marks: sheet?.marks || [] })
+})
+
+router.put("/:id/attendance", ...attendanceAccess, async (req, res) => {
+  const { date, marks } = req.body || {}
+  if (date !== campusToday()) {
+    return res.status(409).json({ message: "The day has changed. Reopen attendance." })
+  }
+  const remaining = new Set(req.course.students.map(String))
+  if (!Array.isArray(marks) || !marks.length || marks.some(mark =>
+    !remaining.delete(mark?.student) || !["present", "late", "absent"].includes(mark.status)
+  ) || remaining.size) {
+    return res.status(400).json({ message: "Mark every enrolled student exactly once. Reload if the roster changed." })
+  }
+  const sheet = await ClassAttendance.findOneAndUpdate(
+    { course: req.course._id, date },
+    { $set: {
+      markedBy: req.user._id,
+      className: req.course.code + " - " + req.course.name,
+      marks: marks.map(({ student, status }) => ({ student, status })),
+    } },
+    { upsert: true, returnDocument: "after", runValidators: true },
+  )
+  res.json({ date, marks: sheet.marks })
+})
+
+router.post("/:id/announcements", authorizeRoles("instructor"), validateObjectId, async (req, res) => {
+  const text = typeof req.body?.text === "string" ? req.body.text.trim() : ""
+  if (!text || text.length > 3000) {
+    return res.status(400).json({ message: "Enter an announcement of 1 to 3000 characters." })
+  }
+  const updated = await Class.findOneAndUpdate(
+    { _id: req.params.id, instructor: req.user._id },
+    { $push: { announcements: { text, author: req.user.username } } },
+    { new: true, runValidators: true },
+  )
+  if (!updated) return res.status(403).json({ message: "You do not teach this class." })
+  return res.status(201).json(updated.announcements.at(-1))
 })
 
 router.post("/", authorizeRoles("admin"), async (req, res, next) => {
