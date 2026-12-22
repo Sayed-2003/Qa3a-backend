@@ -1,115 +1,138 @@
-# Qa3a Backend - Classroom Booking API
+# Qa3a Backend
 
-## Phase 1: Authentication and Roles
+Qa3a helps instructors reserve campus rooms and run classes. The API keeps **classes** and **classrooms** separate. A class has an instructor and a student roster. A classroom is a physical space with a capacity and a booking calendar. An instructor can take attendance or start a video call without reserving a room.
 
-Roles: `student` (default on sign up), `instructor`, `admin`.
-Nobody can sign up as admin. Create the first admin with `npm run seed:admin`, then the admin promotes users from the Manage Users page.
+The [React frontend](https://github.com/Sayed-2003/Qa3a-frontend) uses this Express API and a Socket.IO server on the same port. MongoDB stores application data through Mongoose. The server uses bcrypt for passwords, JWTs for authentication, and Multer and Cloudinary for room photos.
 
-    npm install
-    cp .env.example .env      # then put your MONGODB_URI and JWT_SECRET
-    npm run seed:admin        # one time only
-    npm run dev
+## Getting started
 
-| Method | Route | Who |
-|---|---|---|
-| POST | /auth/sign-up | anyone (always becomes student), body { username, email, password } |
-| POST | /auth/sign-in | anyone, returns accessToken + user with role |
-| GET | /auth/me | logged in |
-| GET | /users | admin |
-| PUT | /users/:id/role | admin, body { "role": "instructor" } |
-| PUT | /users/:id/status | admin, body { "isActive": false } |
+Use Node.js 22.13+ on the 22.x line, npm, Git, and a local MongoDB instance or Atlas database.
 
-Protect any future route like this:
+```bash
+git clone https://github.com/Sayed-2003/Qa3a-backend.git
+cd Qa3a-backend
+npm i
+```
 
-    router.post('/', verifyToken, authorizeRoles('admin'), async (req, res) => { ... })
-    router.post('/', verifyToken, authorizeRoles('student', 'instructor'), async (req, res) => { ... })
+Create `.env` beside `server.js`. Replace both secret placeholders before running the seed script. Use a unique admin username and keep this file out of Git.
 
-Note: the role is saved inside the token, so after an admin changes someone's role, that user must sign in again to get the new role.
+```dotenv
+MONGODB_URI=mongodb://127.0.0.1:27017/qa3a
+JWT_SECRET=replace_with_a_long_random_secret
+PORT=3000
+CLIENT_URL=http://localhost:5173
+TIME_ZONE=Asia/Bahrain
+ADMIN_USERNAME=campusadmin
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=replace_with_a_unique_password
+```
+
+For classroom photo uploads, also set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` on the server.
+
+```bash
+npm run seed:admin
+npm run dev
+```
+
+The seed script creates the first admin once. It skips existing usernames. Open [the classroom list](http://localhost:3000/classrooms) to check the connection. An empty array is valid on a new database.
+
+Use `npm start` to run without Nodemon and `npm test -- --runInBand` to run the Jest suite. For a database with the legacy classroom/day attendance index, review `scripts/migrateAttendanceIndex.js` and run `npm run migrate:attendance` once to migrate the index.
+
+## Accounts and access
+
+All paths below are relative to `http://localhost:3000`. Send JSON unless uploading a photo. Protected requests need an `Authorization: Bearer <accessToken>` header. Tokens expire after one hour. The HTTP middleware checks the current role and account status in MongoDB on each protected request.
+
+| Method | Path | Access and purpose |
+| --- | --- | --- |
+| POST | `/auth/sign-up` | Public. Send `username`, `email` and `password` to create a student |
+| POST | `/auth/sign-in` | Public. Send `username` and `password` for an `accessToken` and user details |
+| GET | `/auth/me` | Signed-in user’s profile |
+| GET | `/users` | Admin lists accounts |
+| PUT | `/users/:id/role` | Admin sets `role`, for example `instructor` |
+| PUT | `/users/:id/status` | Admin sets `isActive` |
+
+## Classes and attendance
+
+Admins create classes with `name`, `code`, an `instructor` ID and a `students` array of IDs. The assigned instructor can save one attendance sheet per class per campus day. Booking attendance uses separate records tied to approved reservations.
+
+| Method | Path | Access and purpose |
+| --- | --- | --- |
+| GET | `/classes`, `/classes/:id` | Admins see all classes. Students and instructors see their own |
+| POST | `/classes` | Admin creates a class |
+| PUT, DELETE | `/classes/:id` | Admin updates or removes a class |
+| POST | `/classes/:id/announcements` | Assigned instructor posts `text` |
+| GET, PUT | `/classes/:id/attendance` | Assigned instructor reads or saves today’s `date` and `marks` |
+| GET | `/attendance/me` | Signed-in user reads personal attendance |
+| POST | `/attendance/check-in`, `/attendance/qr-check-in` | Student or instructor checks in |
+| GET | `/attendance/booking/:id` | Booking owner or admin reads booking attendance |
+| GET, POST | `/attendance` | Instructor or admin lists or creates records |
+| PUT | `/attendance/:id` | Instructor or admin edits a record |
+| DELETE | `/attendance/:id` | Admin removes a record |
+| GET, PUT | `/attendance/qr-code/:id` | Admin reads or updates a QR code |
+| GET | `/attendance/session/:id` | Instructor or admin reads a session, subject to ownership checks |
+
+The frontend’s instructor report requests `GET /classes/records/directory`. This backend has no handler for that path. The daily sheet is available through `/classes/:id/attendance`.
 
 ## Classrooms and bookings
 
-| Method | Route | Who |
-|---|---|---|
-| GET | /classrooms/:id/availability?date=YYYY-MM-DD | anyone |
-| POST | /bookings | logged in |
-| GET | /bookings/me | logged in |
-| GET | /bookings?status=pending | admin |
-| PUT | /bookings/:id/approve | admin |
-| PUT | /bookings/:id/reject | admin |
-| PUT | /bookings/:id/cancel | booking owner |
-| PUT | /bookings/series/:seriesId/approve | admin |
-| PUT | /bookings/series/:seriesId/cancel | booking owner |
+| Method | Path | Access and purpose |
+| --- | --- | --- |
+| GET | `/classrooms`, `/classrooms/:id` | Public room list and details |
+| GET | `/classrooms/:id/availability?date=YYYY-MM-DD` | Public booked slots and free intervals |
+| POST | `/classrooms` | Admin creates a room |
+| PUT, DELETE | `/classrooms/:id` | Admin edits or removes a room |
+| PUT | `/classrooms/:id/maintenance` | Admin changes maintenance status |
+| POST | `/uploads/classroom-image` | Admin uploads a multipart `image` field, JPEG, PNG or WebP up to 5 MB |
+| POST | `/bookings` | Signed-in user requests a slot |
+| GET | `/bookings/me` | Signed-in user lists their bookings |
+| GET | `/bookings?status=pending` | Admin reviews requests |
+| PUT | `/bookings/:id/approve`, `/bookings/:id/reject` | Admin decides a request |
+| PUT | `/bookings/:id/cancel` | Owner cancels a booking |
+| PUT | `/bookings/series/:seriesId/approve` | Admin approves a series |
+| PUT | `/bookings/series/:seriesId/cancel` | Owner cancels a series |
+| POST, GET | `/waitlist` (POST), `/waitlist/me` (GET) | Signed-in user joins or lists their entries |
+| DELETE | `/waitlist/:id` | Owner leaves the waitlist |
 
-Send `repeatWeeks` (1-12) with POST /bookings to book the same time every week. All weeks are booked together: if one week conflicts, none are booked.
+The frontend limits the booking page to instructors. The API checks for a signed-in account when creating a booking. For `POST /bookings`, use a real classroom ID and a future campus date.
 
-Availability returns booked slots and contiguous free gaps in the 08:00-22:00 operating window (Bahrain time). Pending and approved bookings occupy time; classrooms under maintenance have no free slots. Booking times use `HH:mm` and must fit within that window.
+```json
+{
+  "classroom": "<classroom ID>",
+  "date": "2030-03-03",
+  "startTime": "09:00",
+  "endTime": "10:30",
+  "purpose": "Database workshop",
+  "attendees": 18,
+  "repeatWeeks": 3
+}
+```
 
-All booking dates and times are in the campus time zone. It is `Asia/Bahrain` by default; set `TIME_ZONE` in `.env` to change it.
+Bookings must fit within 08:00–22:00 campus time. Pending and approved requests block a slot. Rooms under maintenance have no free slots. `repeatWeeks` defaults to 1 and accepts 1–12. A conflict in any week blocks the series.
 
-## Waitlist
+For an occupied slot, send the same fields without `repeatWeeks` to `POST /waitlist`. After cancellation or rejection, the first eligible person whose requested interval is free receives a pending booking and a notification.
 
-| Method | Route | Who |
-|---|---|---|
-| POST | /waitlist | logged in |
-| GET | /waitlist/me | logged in |
-| DELETE | /waitlist/:id | entry owner |
+## Communication and reporting
 
-Users can join the waitlist only for a time that is already taken. When a booking at that time is cancelled or rejected, the first person on the waitlist whose time is now free gets a pending booking and a notification.
+| Method | Path | Access and purpose |
+| --- | --- | --- |
+| GET | `/calls?classId=…` | Students and instructors list live calls for their classes. The filter is optional |
+| POST | `/calls` | Assigned instructor sends `classId` and optionally `title` and `classroom` |
+| GET | `/chat/:bookingId/messages` | Signed-in user requests message history |
+| GET | `/notifications` | Personal notifications and unread count |
+| PUT | `/notifications/:id/read`, `/notifications/read-all` | Mark one or all personal notifications as read |
+| GET | `/analytics/summary?from=YYYY-MM-DD&to=YYYY-MM-DD` | Admin reviews usage, peak hours and attendance. Defaults to the last 30 days |
 
-## Attendance
+Socket.IO clients send the JWT in `auth.token`. Clients emit `join-room` with `roomId`, exchange WebRTC offers, answers and ICE candidates through `calling`, and emit `leave-room` on exit. Listen for `user-left` and `call-ended`. Media travels between peers. Rooms live in memory, so a server restart ends active calls. Networks that block direct connections may require a TURN relay.
 
-Attendance records are tied to an approved booking. One booking can have one attendance record.
-Status: `present`, `late`, `absent`. Method: `qr` (the user checked himself in) or `manual` (marked by instructor/admin).
+## Data model
 
-| Method | Route | Who |
-|---|---|---|
-| POST | /attendance/check-in | booking owner (student/instructor). body { booking, notes? }. Checks you in on the booking date |
-| GET | /attendance/me | logged in, my attendance history |
-| GET | /attendance/booking/:id | booking owner, instructor, admin |
-| POST | /attendance | instructor, admin. body { booking, status?, notes? } |
-| GET | /attendance?booking=&student=&classroom=&date=&user=&status= | instructor, admin |
-| PUT | /attendance/:id | instructor, admin. body { status?, notes? } |
-| DELETE | /attendance/:id | admin |
+| Models | What they store |
+| --- | --- |
+| `User`, `Class` | Accounts, roles, teaching assignments, rosters and announcements |
+| `Classroom`, `Booking`, `WaitlistEntry` | Physical rooms, reservations and requests for occupied slots |
+| `ClassAttendance`, `Attendance` | Daily class sheets and individual booking attendance |
+| `ChatMessage`, `VideoChatMessage`, `Notification` | Messages and personal alerts |
 
-For existing databases, run `npm run migrate:attendance` once to replace the old per-classroom/day unique index. Existing records remain readable in `/attendance/me`, but only new records can be associated with bookings.
+## Credits
 
-## Video calls
-
-An instructor starts a video call and students join it. Built with WebRTC (the video goes straight from browser to browser) and Socket.IO (the server only passes the offer, answer and ICE candidate messages between browsers), based on [this tutorial](https://dev.to/emilshiju/building-a-real-time-video-chat-app-with-webrtc-socketio-nodejs-and-react--2e42). The tutorial is 1 to 1, so every person keeps one connection with every other person in the room (a mesh). This works well up to about 6 to 8 people.
-
-Run `npm install` in the backend and the frontend after pulling (adds `socket.io` and `socket.io-client`).
-
-| Method | Route | Who |
-|---|---|---|
-| GET | /calls | logged in, list of live calls |
-| POST | /calls | instructor. body { title?, classroom? } returns { roomId, ... } |
-
-Socket.IO (`socket/videoCall.js`). The client sends its JWT in `auth.token` and the server checks it before connecting.
-
-| Event | Direction | What |
-|---|---|---|
-| join-room | client to server | { roomId }, the reply has the people already inside |
-| calling | both ways | { type: offer / answer / candidate, to, sdp, candidate }, sent to one person only |
-| leave-room | client to server | leave the call |
-| user-left | server to client | remove that person's video |
-| call-ended | server to client | the instructor ended the call |
-
-Test on one computer: sign in as an instructor in a normal Chrome window, open Video Calls and press Start Call. Sign in as a student in an Incognito window and press Join. Allow the camera in both. The browser only allows the camera on `localhost` or `https`.
-
-Limits: calls are kept in memory, so restarting the server or refreshing the instructor's page ends the call. A student can't join before the instructor. Only STUN servers are used, so some strict networks would also need a TURN server.
-
-## Notifications
-
-Users get a notification when an admin approves or rejects their booking, when their room is set to maintenance, and about an hour before an approved booking starts. Admins get one for every new booking request.
-
-| Method | Route | Who |
-|---|---|---|
-| GET | /notifications | logged in, my latest 50 and the unread count |
-| PUT | /notifications/:id/read | logged in, mark one as read |
-| PUT | /notifications/read-all | logged in, mark all as read |
-
-## Analytics
-
-| Method | Route | Who |
-|---|---|---|
-| GET | /analytics/summary?from=YYYY-MM-DD&to=YYYY-MM-DD | admin. Defaults to the last 30 days. Returns booking, user, classroom and attendance totals, no-shows, busiest rooms, peak hours, busiest days and occupancy per room |
+Developed by Sayed Ali, Sayed Baqer and Mohammed. The video implementation adapts [Emil Shiju’s WebRTC and Socket.IO tutorial](https://dev.to/emilshiju/building-a-real-time-video-chat-app-with-webrtc-socketio-nodejs-and-react--2e42) for group calls.
